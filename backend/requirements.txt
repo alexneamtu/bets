@@ -1,0 +1,21 @@
+# Core Framework
+fastapi==0.109.0
+uvicorn[standard]==0.27.0
+pydantic==2.5.3
+
+# Prediction Engine (for future use with historical data)
+# penaltyblog>=1.0.0
+
+# Data Processing & Statistics
+pandas==2.2.0
+scipy==1.12.0
+numpy==1.26.3
+
+# Scraping (from OddsHarvester - for future implementation)
+playwright==1.40.0
+beautifulsoup4==4.12.3
+httpx==0.26.0
+lxml==5.1.0
+
+# Utilities
+python-dateutil==2.8.2
