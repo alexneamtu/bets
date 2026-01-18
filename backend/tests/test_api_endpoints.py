@@ -1,6 +1,18 @@
+from typing import Any, Dict
+
 from fastapi.testclient import TestClient
 
+from app.auth import get_current_user
 from app.main import app
+
+
+# Mock user for testing
+def mock_get_current_user() -> Dict[str, Any]:
+    return {"sub": "test_user_id", "email": "test@example.com"}
+
+
+# Override the auth dependency for tests
+app.dependency_overrides[get_current_user] = mock_get_current_user
 
 client = TestClient(app)
 
