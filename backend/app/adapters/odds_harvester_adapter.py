@@ -1,24 +1,25 @@
 """
-Odds scraper adapter using Playwright approach from OddsHarvester
-Falls back to mock data when scraping fails
+Odds scraper adapter using ScrapingService
+Falls back to mock data when scraping fails or database not available
 """
 
 import asyncio
 import logging
 import random
-from datetime import datetime, timedelta
-from typing import List, Set
-
-from cachetools import TTLCache
+from datetime import datetime, timedelta, timezone
+from typing import List, Optional, Set, TYPE_CHECKING
 
 from app.config import settings
 from app.models.match import Match, Odds
 
+if TYPE_CHECKING:
+    from app.services.scraping_service import ScrapingService
+
 logger = logging.getLogger(__name__)
 
-# Cache matches for 5 minutes (300 seconds)
-_match_cache: TTLCache[str, List[Match]] = TTLCache(maxsize=1, ttl=300)
-_cache_lock = asyncio.Lock()
+# Global service instance (lazily initialized)
+_scraping_service: Optional["ScrapingService"] = None
+_service_lock = asyncio.Lock()
 
 ROMANIAN_TEAMS = [
     "FCSB",
@@ -36,16 +37,63 @@ ROMANIAN_TEAMS = [
 ]
 
 
-async def scrape_superbet_odds() -> List[Match]:
-    """
-    Scrape odds from Superbet.ro using Playwright
-    """
-    if settings.use_mock_data:
-        logger.warning("Configured to use mock data, skipping scrape")
-        raise NotImplementedError("Scraping skipped by config")
+async def _get_scraping_service() -> Optional["ScrapingService"]:
+    """Get or create ScrapingService instance"""
+    global _scraping_service
+    async with _service_lock:
+        if _scraping_service is None:
+            logger.debug("ScrapingService not configured - use set_scraping_service()")
+            return None
+        return _scraping_service
 
-    logger.warning("Playwright scraper not yet implemented, using mock data")
-    raise NotImplementedError("Scraping not yet implemented")
+
+def set_scraping_service(service: "ScrapingService") -> None:
+    """Set the scraping service instance (for dependency injection)"""
+    global _scraping_service
+    _scraping_service = service
+    logger.info("ScrapingService configured for odds_harvester_adapter")
+
+
+def clear_scraping_service() -> None:
+    """Clear the scraping service instance (useful for testing)"""
+    global _scraping_service
+    _scraping_service = None
+    logger.debug("ScrapingService cleared")
+
+
+def _convert_scraping_response_to_matches(matches_data: list) -> List[Match]:
+    """
+    Convert ScrapingService response matches (dicts) to Match Pydantic models.
+
+    The ScrapingService returns matches as dictionaries with fields like:
+    - home_team, away_team
+    - home_win_odds, draw_odds, away_win_odds
+    - kickoff, match_id
+
+    This converts them to the Match model expected by the API.
+    """
+    result: List[Match] = []
+    for idx, match_dict in enumerate(matches_data):
+        try:
+            match = Match(
+                id=match_dict.get("match_id", idx + 1),
+                home_team=match_dict["home_team"],
+                away_team=match_dict["away_team"],
+                odds=Odds(
+                    **{
+                        "1": match_dict["home_win_odds"],
+                        "X": match_dict["draw_odds"],
+                        "2": match_dict["away_win_odds"],
+                    }
+                ),
+                kickoff=match_dict.get("kickoff") or datetime.now(timezone.utc).isoformat(),
+                league="Liga 1",
+            )
+            result.append(match)
+        except (KeyError, ValueError) as e:
+            logger.warning(f"Failed to convert match data: {e}, skipping match")
+            continue
+    return result
 
 
 def generate_mock_matches(count: int = 0) -> List[Match]:
@@ -87,14 +135,14 @@ def generate_mock_matches(count: int = 0) -> List[Match]:
 
         days_offset = random.randint(0, 7)  # nosec B311
         hours_offset = random.randint(0, 23)  # nosec B311
-        kickoff = datetime.now() + timedelta(days=days_offset, hours=hours_offset)
+        kickoff = datetime.now(timezone.utc) + timedelta(days=days_offset, hours=hours_offset)
 
         match = Match(
             id=i + 1,
             home_team=home_team,
             away_team=away_team,
             odds=Odds(**{"1": home_odds, "X": draw_odds, "2": away_odds}),
-            kickoff=kickoff.isoformat() + "Z",
+            kickoff=kickoff.isoformat(),
             league="Liga 1",
         )
         matches.append(match)
@@ -105,26 +153,32 @@ def generate_mock_matches(count: int = 0) -> List[Match]:
 
 async def get_matches() -> List[Match]:
     """
-    Get matches with odds - attempts scraping, falls back to mock data
-    Cached to avoid frequent regeneration/scraping
+    Get matches with odds - uses ScrapingService if available, falls back to mock
+
+    Returns:
+        List of Match objects with odds data
     """
-    async with _cache_lock:
-        if "matches" in _match_cache:
-            logger.info("Returning cached matches")
-            # The cache doesn't know the type, so we cast/assume it's correct
-            return _match_cache["matches"]
-
+    # Try to use ScrapingService
+    service = await _get_scraping_service()
+    if service is not None:
         try:
-            matches = await scrape_superbet_odds()
-        except (NotImplementedError, Exception) as e:
-            logger.info(f"Scraping failed or not implemented ({e}), using mock data")
-            matches = generate_mock_matches(count=settings.mock_match_count)
+            response = await service.get_matches()
+            if response.matches:
+                matches = _convert_scraping_response_to_matches(response.matches)
+                if matches:
+                    logger.info(
+                        f"Got {len(matches)} matches from ScrapingService "
+                        f"(source={response.metadata.data_source}, "
+                        f"freshness={response.metadata.freshness})"
+                    )
+                    return matches
+        except Exception as e:
+            logger.error(f"ScrapingService failed: {e}")
 
-        _match_cache["matches"] = matches
-        logger.info(f"Cached {len(matches)} matches")
-        return matches
+    # Fallback to mock data
+    if settings.use_mock_data:
+        logger.info("Using mock data (configured)")
+    else:
+        logger.warning("ScrapingService unavailable, falling back to mock data")
 
-
-def clear_match_cache() -> None:
-    """Clear the match cache (useful for testing)."""
-    _match_cache.clear()
+    return generate_mock_matches(count=settings.mock_match_count)
