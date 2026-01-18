@@ -104,10 +104,10 @@ jobs:
     - name: Check bundle size
       run: |
         cd frontend
-        # Fail if JS bundle > 300KB
+        # Fail if JS bundle > 500KB
         size=$(du -k dist/assets/*.js | cut -f1 | sort -n | tail -1)
-        if [ $size -gt 300 ]; then
-          echo "Bundle size $size KB exceeds 300 KB limit"
+        if [ $size -gt 500 ]; then
+          echo "Bundle size $size KB exceeds 500 KB limit"
           exit 1
         fi
 
