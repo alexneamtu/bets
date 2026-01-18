@@ -33,7 +33,7 @@ def load_team_ratings() -> Dict[str, Dict[str, float]]:
 
     try:
         with open(ratings_file) as f:
-            data = json.load(f)
+            data: Dict[str, Dict[str, float]] = json.load(f)
         logger.info(f"Loaded ratings for {len(data)} teams")
         return data
     except Exception as e:

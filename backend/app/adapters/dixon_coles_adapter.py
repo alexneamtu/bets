@@ -4,7 +4,7 @@ This will replace the simplified Poisson model when historical data is available
 """
 from typing import Dict, Any, Optional
 import pandas as pd
-from penaltyblog.models import DixonColesGoalModel
+from penaltyblog.models import DixonColesGoalModel # type: ignore
 from app.config import settings
 import logging
 from app.adapters.penaltyblog_adapter import predict_match as predict_match_poisson
@@ -14,11 +14,11 @@ logger = logging.getLogger(__name__)
 class DixonColesPredictor:
     """Dixon-Coles model for match prediction."""
 
-    def __init__(self):
-        self.model = None
-        self.is_fitted = False
+    def __init__(self) -> None:
+        self.model: Optional[Any] = None
+        self.is_fitted: bool = False
 
-    def fit(self, historical_data: pd.DataFrame):
+    def fit(self, historical_data: pd.DataFrame) -> None:
         """
         Fit the Dixon-Coles model to historical match data.
 
@@ -72,7 +72,7 @@ class DixonColesPredictor:
         }
 
 # Global predictor instance (singleton pattern)
-_predictor = None
+_predictor: Optional[DixonColesPredictor] = None
 
 def get_predictor() -> DixonColesPredictor:
     """Get or create Dixon-Coles predictor."""

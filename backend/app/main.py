@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Path, Request
+from fastapi import FastAPI, HTTPException, Path, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
@@ -6,7 +6,7 @@ from fastapi.openapi.utils import get_openapi
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
-from typing import List, Dict
+from typing import List, Dict, Any, Union, cast
 import logging
 import traceback
 import time
@@ -18,7 +18,7 @@ from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
 from prometheus_client import Counter, Histogram, Gauge
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from app.models.match import Match, MatchAnalysis, MatchesResponse, AnalysisResponse
+from app.models.match import Match, MatchAnalysis, MatchesResponse, AnalysisResponse, Prediction, Sentiment, Recommendation
 from app.adapters.odds_harvester_adapter import get_matches
 from app.adapters.penaltyblog_adapter import predict_match
 from app.adapters.ev_calculator_adapter import calculate_ev_and_kelly
@@ -98,7 +98,7 @@ app = FastAPI(
     }
 )
 
-def custom_openapi():
+def custom_openapi() -> Dict[str, Any]:
     if app.openapi_schema:
         return app.openapi_schema
 
@@ -142,10 +142,10 @@ def custom_openapi():
     app.openapi_schema = openapi_schema
     return app.openapi_schema
 
-app.openapi = custom_openapi
+app.openapi = custom_openapi # type: ignore
 
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler) # type: ignore
 
 # Prometheus Instrumentation
 instrumentator = Instrumentator(
@@ -176,7 +176,7 @@ instrumentator.instrument(app).expose(app, endpoint="/metrics")
 
 # Global Exception Handler
 @app.exception_handler(Exception)
-async def global_exception_handler(request: Request, exc: Exception):
+async def global_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Catch-all exception handler for unexpected errors."""
     logger.error(
         f"Unhandled exception",
@@ -198,7 +198,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 # Request Logging Middleware
 @app.middleware("http")
-async def log_requests(request: Request, call_next):
+async def log_requests(request: Request, call_next: Any) -> Response:
     """Log all requests with timing."""
     start_time = time.time()
 
@@ -215,7 +215,7 @@ async def log_requests(request: Request, call_next):
         }
     )
 
-    return response
+    return cast(Response, response)
 
 # CORS Middleware
 app.add_middleware(
@@ -235,16 +235,16 @@ if settings.env == "production":
 
 # Security Headers Middleware
 @app.middleware("http")
-async def add_security_headers(request: Request, call_next):
+async def add_security_headers(request: Request, call_next: Any) -> Response:
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-XSS-Protection"] = "1; mode=block"
     response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-    return response
+    return cast(Response, response)
 
 @app.get("/")
-async def root():
+async def root() -> Dict[str, Any]:
     return {
         "message": "Sports Betting Optimizer API",
         "version": "1.0.0",
@@ -255,7 +255,7 @@ async def root():
     }
 
 @app.get("/health")
-async def health_check():
+async def health_check() -> JSONResponse:
     """Comprehensive health check endpoint."""
     health_status = {
         "status": "healthy",
@@ -266,14 +266,14 @@ async def health_check():
     
     # In a real app, we would check DB and Redis connections here.
     # For now, we just report them as not connected or skipped since we don't have them running in this env.
-    health_status["checks"]["database"] = "skipped (not configured)"
-    health_status["checks"]["redis"] = "skipped (not configured)"
+    health_status["checks"]["database"] = "skipped (not configured)"  # type: ignore
+    health_status["checks"]["redis"] = "skipped (not configured)"  # type: ignore
 
     return JSONResponse(content=health_status, status_code=200)
 
 @app.get("/api/matches", response_model=MatchesResponse)
 @limiter.limit("10/minute")
-async def get_all_matches(request: Request):
+async def get_all_matches(request: Request) -> MatchesResponse:
     """
     Fetch all available matches with odds from Superbet.ro
     Falls back to mock data if scraping fails
@@ -291,7 +291,7 @@ async def get_all_matches(request: Request):
 
 @app.post("/api/analyze/{match_id}", response_model=AnalysisResponse)
 @limiter.limit("30/minute")
-async def analyze_match(request: Request, match_id: int = Path(..., ge=1, description="Match ID must be positive")):
+async def analyze_match(request: Request, match_id: int = Path(..., ge=1, description="Match ID must be positive")) -> AnalysisResponse:
     """
     Analyze a specific match using Poisson model, sentiment, and EV calculation
 
@@ -314,23 +314,23 @@ async def analyze_match(request: Request, match_id: int = Path(..., ge=1, descri
 
             logger.info(f"Analyzing match: {match.home_team} vs {match.away_team}")
 
-            prediction = predict_match(match.home_team, match.away_team)
+            prediction_data = predict_match(match.home_team, match.away_team)
 
 
             home_win_ev = calculate_ev_and_kelly(
-                prediction["probabilities"]["home_win"],
+                prediction_data["probabilities"]["home_win"],
                 match.odds.home_win,
                 bankroll=settings.default_bankroll,
                 fractional_kelly=settings.kelly_fraction
             )
             draw_ev = calculate_ev_and_kelly(
-                prediction["probabilities"]["draw"],
+                prediction_data["probabilities"]["draw"],
                 match.odds.draw,
                 bankroll=settings.default_bankroll,
                 fractional_kelly=settings.kelly_fraction
             )
             away_win_ev = calculate_ev_and_kelly(
-                prediction["probabilities"]["away_win"],
+                prediction_data["probabilities"]["away_win"],
                 match.odds.away_win,
                 bankroll=settings.default_bankroll,
                 fractional_kelly=settings.kelly_fraction
@@ -345,7 +345,7 @@ async def analyze_match(request: Request, match_id: int = Path(..., ge=1, descri
 
             outcome, ev_data = best_ev
 
-            recommendation = {
+            recommendation_data = {
                 "outcome": outcome,
                 "ev": ev_data["ev"],
                 "edge_percentage": ev_data["edge_percentage"],
@@ -361,14 +361,14 @@ async def analyze_match(request: Request, match_id: int = Path(..., ge=1, descri
             # Record metrics
             prediction_requests.labels(
                 outcome=outcome,
-                recommendation=recommendation["advice"]
+                recommendation=recommendation_data["advice"]
             ).inc()
 
             return AnalysisResponse(
                 match_id=match_id,
-                prediction=prediction,
-                sentiment={"score": 0.0, "interpretation": "neutral"},
-                recommendation=recommendation
+                prediction=Prediction(**prediction_data),
+                sentiment=Sentiment(score=0.0, interpretation="neutral"),
+                recommendation=Recommendation(**recommendation_data)
             )
 
         except HTTPException:

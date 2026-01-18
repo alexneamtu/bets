@@ -3,7 +3,7 @@ Odds scraper adapter using Playwright approach from OddsHarvester
 Falls back to mock data when scraping fails
 """
 import logging
-from typing import List
+from typing import List, Set
 from datetime import datetime, timedelta
 import random
 
@@ -15,7 +15,7 @@ import asyncio
 logger = logging.getLogger(__name__)
 
 # Cache matches for 5 minutes (300 seconds)
-_match_cache = TTLCache(maxsize=1, ttl=300)
+_match_cache: TTLCache[str, List[Match]] = TTLCache(maxsize=1, ttl=300)
 _cache_lock = asyncio.Lock()
 
 ROMANIAN_TEAMS = [
@@ -42,8 +42,8 @@ def generate_mock_matches(count: int = 0) -> List[Match]:
     if count == 0:
         count = settings.mock_match_count
 
-    matches = []
-    used_teams = set()
+    matches: List[Match] = []
+    used_teams: Set[str] = set()
 
     for i in range(count):
         available_teams = [t for t in ROMANIAN_TEAMS if t not in used_teams]
@@ -95,6 +95,7 @@ async def get_matches() -> List[Match]:
     async with _cache_lock:
         if "matches" in _match_cache:
             logger.info("Returning cached matches")
+            # The cache doesn't know the type, so we cast/assume it's correct
             return _match_cache["matches"]
 
         try:
@@ -107,6 +108,6 @@ async def get_matches() -> List[Match]:
         logger.info(f"Cached {len(matches)} matches")
         return matches
 
-def clear_match_cache():
+def clear_match_cache() -> None:
     """Clear the match cache (useful for testing)."""
     _match_cache.clear()

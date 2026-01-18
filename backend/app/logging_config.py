@@ -2,7 +2,7 @@ import logging
 import sys
 from pythonjsonlogger import jsonlogger
 
-def setup_logging(log_level: str = "INFO"):
+def setup_logging(log_level: str = "INFO") -> logging.Logger:
     """Configure structured logging."""
     logger = logging.getLogger()
 

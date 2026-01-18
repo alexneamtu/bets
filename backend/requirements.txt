@@ -27,6 +27,8 @@ pytest-cov==7.0.0
 
 # Type Checking
 mypy==1.19.1
+types-cachetools
+
 
 # Configuration
 python-dotenv==1.2.1
