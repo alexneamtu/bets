@@ -2,7 +2,7 @@ import axios from "axios";
 import type { Match, AnalysisResult, MatchesResponse } from "../types";
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api";
 const API_TIMEOUT = Number(import.meta.env.VITE_API_TIMEOUT) || 10000;
 
 const api = axios.create({
@@ -27,14 +27,14 @@ api.interceptors.response.use(
 );
 
 export const fetchMatches = async (): Promise<Match[]> => {
-  const response = await api.get<MatchesResponse>("/api/matches");
+  const response = await api.get<MatchesResponse>("/matches");
   return response.data.matches;
 };
 
 export const analyzeMatch = async (
   matchId: number,
 ): Promise<AnalysisResult> => {
-  const response = await api.post<AnalysisResult>(`/api/analyze/${matchId}`);
+  const response = await api.post<AnalysisResult>(`/analyze/${matchId}`);
   return response.data;
 };
 
