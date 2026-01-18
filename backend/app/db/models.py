@@ -88,8 +88,11 @@ class ScrapedOdds(Base):
     home_win_odds: Mapped[float] = mapped_column(Numeric(5, 2))
     draw_odds: Mapped[float] = mapped_column(Numeric(5, 2))
     away_win_odds: Mapped[float] = mapped_column(Numeric(5, 2))
+    # Uses server_default for consistent timezone handling and audit trail
     scraped_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     is_latest: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    match: Mapped[Optional["Match"]] = relationship()
 
     __table_args__ = (
         CheckConstraint("home_win_odds > 1.0", name="chk_home_odds"),
@@ -111,3 +114,9 @@ class ScrapeJob(Base):
     matches_found: Mapped[int] = mapped_column(Integer, default=0)
     error_message: Mapped[Optional[str]] = mapped_column(Text)
     user_agent: Mapped[Optional[str]] = mapped_column(Text)
+
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'success', 'failed')", name="chk_status"),
+        Index("idx_scrape_jobs_status", "status"),
+        Index("idx_scrape_jobs_started_at", "started_at"),
+    )
