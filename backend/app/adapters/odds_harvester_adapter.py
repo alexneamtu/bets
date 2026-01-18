@@ -85,9 +85,9 @@ def generate_mock_matches(count: int = 0) -> List[Match]:
 
         draw_odds = round(random.uniform(3.00, 3.80), 2)  # nosec B311
 
-        kickoff = datetime.now() + timedelta(
-            days=random.randint(0, 7), hours=random.randint(0, 23)
-        )  # nosec B311
+        days_offset = random.randint(0, 7)  # nosec B311
+        hours_offset = random.randint(0, 23)  # nosec B311
+        kickoff = datetime.now() + timedelta(days=days_offset, hours=hours_offset)
 
         match = Match(
             id=i + 1,
