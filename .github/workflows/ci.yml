@@ -153,29 +153,3 @@ jobs:
         scan-ref: '.'
         format: 'table'
         exit-code: '0'
-
-  deploy-staging:
-    needs: [backend-tests, frontend-tests, security-scan]
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/develop'
-
-    steps:
-    - uses: actions/checkout@v3
-
-    - name: Deploy to staging
-      run: |
-        echo "Deploy to staging environment"
-        # Add deployment commands here
-
-  deploy-production:
-    needs: [backend-tests, frontend-tests, security-scan]
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
-
-    steps:
-    - uses: actions/checkout@v3
-
-    - name: Deploy to production
-      run: |
-        echo "Deploy to production environment"
-        # Add deployment commands here
