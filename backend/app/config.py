@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     sentry_dsn: str = ""
 
+    # Authentication (Clerk)
+    clerk_domain: str = ""  # e.g., "your-app.clerk.accounts.dev"
+
     # Server
     api_host: str = "0.0.0.0"  # nosec B104
     api_port: int = 8000

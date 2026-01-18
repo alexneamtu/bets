@@ -5,6 +5,7 @@ interface ImportMetaEnv {
   readonly VITE_API_TIMEOUT: string;
   readonly VITE_SENTRY_DSN: string;
   readonly VITE_ENV: string;
+  readonly VITE_CLERK_PUBLISHABLE_KEY: string;
 }
 
 interface ImportMeta {

@@ -36,6 +36,7 @@ pydantic-settings==2.12.0
 
 # Security
 slowapi==0.1.9
+PyJWT[crypto]==2.10.1
 
 # Performance
 cachetools==6.2.4

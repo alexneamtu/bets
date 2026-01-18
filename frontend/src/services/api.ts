@@ -5,6 +5,13 @@ const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api";
 const API_TIMEOUT = Number(import.meta.env.VITE_API_TIMEOUT) || 10000;
 
+type TokenGetter = () => Promise<string | null>;
+let getToken: TokenGetter | null = null;
+
+export const setTokenGetter = (getter: TokenGetter): void => {
+  getToken = getter;
+};
+
 const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: API_TIMEOUT,
@@ -13,7 +20,21 @@ const api = axios.create({
   },
 });
 
-// Add request interceptor for error handling
+// Add request interceptor to include auth token
+api.interceptors.request.use(
+  async (config) => {
+    if (getToken) {
+      const token = await getToken();
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+    }
+    return config;
+  },
+  (error) => Promise.reject(error),
+);
+
+// Add response interceptor for error handling
 api.interceptors.response.use(
   (response) => response,
   (error) => {

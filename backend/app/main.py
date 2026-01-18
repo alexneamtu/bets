@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any, Dict, cast
 
 import sentry_sdk
-from fastapi import FastAPI, HTTPException, Path, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Path, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.openapi.utils import get_openapi
@@ -20,6 +20,7 @@ from slowapi.util import get_remote_address
 from app.adapters.ev_calculator_adapter import calculate_ev_and_kelly
 from app.adapters.odds_harvester_adapter import get_matches
 from app.adapters.penaltyblog_adapter import predict_match
+from app.auth import get_current_user
 from app.config import settings
 from app.logging_config import setup_logging
 from app.middleware.validation import ValidationMiddleware
@@ -88,7 +89,7 @@ app = FastAPI(
 
     ## Authentication
 
-    Currently no authentication required (development mode).
+    Clerk JWT authentication required. Include Bearer token in Authorization header.
 
     ## Rate Limits
 
@@ -284,7 +285,9 @@ async def health_check() -> JSONResponse:
 
 @app.get("/api/matches", response_model=MatchesResponse)
 @limiter.limit("10/minute")
-async def get_all_matches(request: Request) -> MatchesResponse:
+async def get_all_matches(
+    request: Request, _user: Dict[str, Any] = Depends(get_current_user)
+) -> MatchesResponse:
     """
     Fetch all available matches with odds from Superbet.ro
     Falls back to mock data if scraping fails
@@ -303,7 +306,9 @@ async def get_all_matches(request: Request) -> MatchesResponse:
 @app.post("/api/analyze/{match_id}", response_model=AnalysisResponse)
 @limiter.limit("30/minute")
 async def analyze_match(
-    request: Request, match_id: int = Path(..., ge=1, description="Match ID must be positive")
+    request: Request,
+    match_id: int = Path(..., ge=1, description="Match ID must be positive"),
+    _user: Dict[str, Any] = Depends(get_current_user),
 ) -> AnalysisResponse:
     """
     Analyze a specific match using Poisson model, sentiment, and EV calculation
