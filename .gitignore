@@ -50,6 +50,14 @@ dev-server.log
 *.tmp
 .cache/
 
+# Testing & Coverage
+.coverage
+htmlcov/
+.pytest_cache/
+coverage.xml
+backend/coverage.xml
+frontend/coverage/
+
 # Reference repositories (cloned for reference only)
 dixon-coles-ref/
 ev-scanner/
