@@ -3,10 +3,12 @@
 import asyncio
 import logging
 from functools import wraps
-from typing import Any
+from typing import Any, Callable, TypeVar, cast
 
 from bs4 import BeautifulSoup
-from playwright.async_api import Browser, Page, async_playwright
+from playwright.async_api import Browser, Page, Playwright, async_playwright
+
+F = TypeVar("F", bound=Callable[..., Any])
 
 from app.config import settings
 from app.scrapers.browser_config import (
@@ -23,12 +25,12 @@ from app.scrapers.exceptions import (
 logger = logging.getLogger(__name__)
 
 
-def retry_on_timeout(max_retries: int = 2, delay: float = 5.0):
+def retry_on_timeout(max_retries: int = 2, delay: float = 5.0) -> Callable[[F], F]:
     """Decorator to retry function on TimeoutError"""
 
-    def decorator(func):
+    def decorator(func: F) -> F:
         @wraps(func)
-        async def wrapper(*args, **kwargs):
+        async def wrapper(*args: Any, **kwargs: Any) -> Any:
             last_exception = None
             for attempt in range(max_retries + 1):
                 try:
@@ -47,7 +49,7 @@ def retry_on_timeout(max_retries: int = 2, delay: float = 5.0):
                 f"Failed after {max_retries + 1} attempts: {last_exception}"
             )
 
-        return wrapper
+        return cast(F, wrapper)
 
     return decorator
 
@@ -68,7 +70,7 @@ class SuperbetScraper:
             finally:
                 await browser.close()
 
-    async def _launch_browser(self, playwright) -> Browser:
+    async def _launch_browser(self, playwright: Playwright) -> Browser:
         """Launch browser with configuration"""
         options = get_browser_launch_options()
         return await playwright.chromium.launch(**options)
@@ -164,6 +166,10 @@ class SuperbetScraper:
             if not all([home_odd_elem, draw_odd_elem, away_odd_elem]):
                 raise ScrapingParseException("Odds elements not found")
 
+            # Type assertions after the all() check guarantees these are not None
+            assert home_odd_elem is not None
+            assert draw_odd_elem is not None
+            assert away_odd_elem is not None
             home_odds = float(home_odd_elem.get_text(strip=True))
             draw_odds = float(draw_odd_elem.get_text(strip=True))
             away_odds = float(away_odd_elem.get_text(strip=True))

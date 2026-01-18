@@ -7,7 +7,7 @@ import asyncio
 import logging
 import random
 from datetime import datetime, timedelta, timezone
-from typing import List, Optional, Set, TYPE_CHECKING
+from typing import Any, List, Optional, Set, TYPE_CHECKING
 
 from app.config import settings
 from app.models.match import Match, Odds
@@ -61,7 +61,7 @@ def clear_scraping_service() -> None:
     logger.debug("ScrapingService cleared")
 
 
-def _convert_scraping_response_to_matches(matches_data: list) -> List[Match]:
+def _convert_scraping_response_to_matches(matches_data: List[dict[str, Any]]) -> List[Match]:
     """
     Convert ScrapingService response matches (dicts) to Match Pydantic models.
 

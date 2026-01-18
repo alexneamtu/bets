@@ -1,7 +1,7 @@
 """Repository for odds data access"""
 
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import Any, Optional
 from sqlalchemy import select, update, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import ScrapedOdds, ScrapeJob
@@ -15,7 +15,7 @@ class OddsRepository:
 
     async def save_odds(
         self,
-        odds_data: list[dict],
+        odds_data: list[dict[str, Any]],
         bookmaker: str = "superbet"
     ) -> None:
         """
