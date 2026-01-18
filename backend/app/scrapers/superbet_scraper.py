@@ -8,8 +8,6 @@ from typing import Any, Callable, TypeVar, cast
 from bs4 import BeautifulSoup
 from playwright.async_api import Browser, Page, Playwright, async_playwright
 
-F = TypeVar("F", bound=Callable[..., Any])
-
 from app.config import settings
 from app.scrapers.browser_config import (
     configure_page_stealth,
@@ -21,6 +19,8 @@ from app.scrapers.exceptions import (
     ScrapingParseException,
     ScrapingTimeoutException,
 )
+
+F = TypeVar("F", bound=Callable[..., Any])
 
 logger = logging.getLogger(__name__)
 
@@ -105,9 +105,7 @@ class SuperbetScraper:
                 raise ScrapingBlockedException("Captcha or block page detected")
 
             try:
-                await page.wait_for_selector(
-                    ".match-row", timeout=10000, state="visible"
-                )
+                await page.wait_for_selector(".match-row", timeout=10000, state="visible")
             except Exception:
                 logger.warning("No match rows found on page")
                 return []
@@ -120,9 +118,7 @@ class SuperbetScraper:
             for row in match_rows:
                 try:
                     row_html = await row.inner_html()
-                    match_data = self._parse_match_row(
-                        f"<div class='match-row'>{row_html}</div>"
-                    )
+                    match_data = self._parse_match_row(f"<div class='match-row'>{row_html}</div>")
                     matches.append(match_data)
                 except ScrapingParseException as e:
                     logger.warning(f"Skipping invalid match row: {e}")
@@ -194,10 +190,6 @@ class SuperbetScraper:
     def _validate_odds(self, home: float, draw: float, away: float) -> None:
         """Validate odds are reasonable"""
         if home <= 1.0 or draw <= 1.0 or away <= 1.0:
-            raise ScrapingParseException(
-                f"Invalid odds: home={home}, draw={draw}, away={away}"
-            )
+            raise ScrapingParseException(f"Invalid odds: home={home}, draw={draw}, away={away}")
         if home > 100.0 or draw > 100.0 or away > 100.0:
-            raise ScrapingParseException(
-                f"Odds too high: home={home}, draw={draw}, away={away}"
-            )
+            raise ScrapingParseException(f"Odds too high: home={home}, draw={draw}, away={away}")

@@ -1,11 +1,12 @@
 """Test custom scraping exceptions"""
 
 import pytest
+
 from app.scrapers.exceptions import (
-    ScrapingException,
     ScrapingBlockedException,
-    ScrapingTimeoutException,
+    ScrapingException,
     ScrapingParseException,
+    ScrapingTimeoutException,
 )
 
 

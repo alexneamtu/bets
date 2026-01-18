@@ -1,15 +1,16 @@
 """Tests for odds_harvester_adapter integration"""
 
-import pytest
-from unittest.mock import AsyncMock, MagicMock
 from datetime import datetime, timezone
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 
 from app.adapters.odds_harvester_adapter import (
-    get_matches,
-    set_scraping_service,
+    ROMANIAN_TEAMS,
     clear_scraping_service,
     generate_mock_matches,
-    ROMANIAN_TEAMS,
+    get_matches,
+    set_scraping_service,
 )
 from app.models.match import Match
 

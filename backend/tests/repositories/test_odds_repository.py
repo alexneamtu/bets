@@ -1,10 +1,12 @@
 """Tests for OddsRepository"""
 
 from datetime import datetime, timedelta
+
 import pytest
 from sqlalchemy import select
+
+from app.db.models import Match, ScrapedOdds, ScrapeJob
 from app.repositories.odds_repository import OddsRepository
-from app.db.models import ScrapedOdds, ScrapeJob, Match
 
 
 @pytest.mark.asyncio
@@ -32,20 +34,13 @@ async def test_save_odds_creates_records(test_db):
         home_team_id=1,
         away_team_id=2,
         kickoff=datetime.utcnow(),
-        status="scheduled"
+        status="scheduled",
     )
     test_db.add(match)
     await test_db.commit()
 
     # Save odds
-    odds_data = [
-        {
-            "match_id": 1,
-            "home_win_odds": 2.50,
-            "draw_odds": 3.20,
-            "away_win_odds": 2.80
-        }
-    ]
+    odds_data = [{"match_id": 1, "home_win_odds": 2.50, "draw_odds": 3.20, "away_win_odds": 2.80}]
 
     await repo.save_odds(odds_data, bookmaker="superbet")
 
@@ -87,7 +82,7 @@ async def test_get_latest_odds_returns_recent(test_db):
         home_team_id=1,
         away_team_id=2,
         kickoff=datetime.utcnow(),
-        status="scheduled"
+        status="scheduled",
     )
     test_db.add(match)
     await test_db.commit()
@@ -99,7 +94,7 @@ async def test_get_latest_odds_returns_recent(test_db):
         home_win_odds=2.00,
         draw_odds=3.00,
         away_win_odds=2.50,
-        is_latest=False
+        is_latest=False,
     )
     test_db.add(old_odds)
 
@@ -110,7 +105,7 @@ async def test_get_latest_odds_returns_recent(test_db):
         home_win_odds=2.50,
         draw_odds=3.20,
         away_win_odds=2.80,
-        is_latest=True
+        is_latest=True,
     )
     test_db.add(new_odds)
     await test_db.commit()
@@ -135,7 +130,7 @@ async def test_count_recent_scrapes(test_db):
     recent_job = ScrapeJob(
         status="success",
         started_at=now - timedelta(minutes=30),
-        completed_at=now - timedelta(minutes=29)
+        completed_at=now - timedelta(minutes=29),
     )
     test_db.add(recent_job)
 
@@ -143,7 +138,7 @@ async def test_count_recent_scrapes(test_db):
     old_job = ScrapeJob(
         status="success",
         started_at=now - timedelta(hours=2),
-        completed_at=now - timedelta(hours=2, minutes=1)
+        completed_at=now - timedelta(hours=2, minutes=1),
     )
     test_db.add(old_job)
     await test_db.commit()
@@ -159,10 +154,7 @@ async def test_create_scrape_job(test_db):
     """Test creating a scrape job"""
     repo = OddsRepository(test_db)
 
-    job_id = await repo.create_scrape_job(
-        status="pending",
-        user_agent="Mozilla/5.0"
-    )
+    job_id = await repo.create_scrape_job(status="pending", user_agent="Mozilla/5.0")
 
     assert job_id is not None
 
@@ -181,17 +173,11 @@ async def test_update_scrape_job(test_db):
     repo = OddsRepository(test_db)
 
     # Create a job
-    job_id = await repo.create_scrape_job(
-        status="pending",
-        user_agent="Mozilla/5.0"
-    )
+    job_id = await repo.create_scrape_job(status="pending", user_agent="Mozilla/5.0")
 
     # Update the job
     await repo.update_scrape_job(
-        job_id=job_id,
-        status="success",
-        matches_found=10,
-        error_message=None
+        job_id=job_id, status="success", matches_found=10, error_message=None
     )
 
     # Verify update
@@ -209,16 +195,10 @@ async def test_get_scrape_job(test_db):
     repo = OddsRepository(test_db)
 
     # Create and update a job
-    job_id = await repo.create_scrape_job(
-        status="pending",
-        user_agent="Mozilla/5.0"
-    )
+    job_id = await repo.create_scrape_job(status="pending", user_agent="Mozilla/5.0")
 
     await repo.update_scrape_job(
-        job_id=job_id,
-        status="success",
-        matches_found=5,
-        error_message=None
+        job_id=job_id, status="success", matches_found=5, error_message=None
     )
 
     # Get the job

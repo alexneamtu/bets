@@ -2,14 +2,15 @@
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.db.models import Match as MatchModel, ScrapedOdds, Team
+from app.db.models import Match as MatchModel
+from app.db.models import ScrapedOdds, Team
 from app.repositories.odds_repository import OddsRepository
 
 logger = logging.getLogger(__name__)
@@ -184,12 +185,14 @@ class ScrapingService:
 
             odds_to_save = []
             for idx, match_data in enumerate(matches_data):
-                odds_to_save.append({
-                    "match_id": idx + 1,
-                    "home_win_odds": match_data["home_win_odds"],
-                    "draw_odds": match_data["draw_odds"],
-                    "away_win_odds": match_data["away_win_odds"],
-                })
+                odds_to_save.append(
+                    {
+                        "match_id": idx + 1,
+                        "home_win_odds": match_data["home_win_odds"],
+                        "draw_odds": match_data["draw_odds"],
+                        "away_win_odds": match_data["away_win_odds"],
+                    }
+                )
 
             await self.repository.save_odds(odds_to_save)
 
@@ -201,15 +204,17 @@ class ScrapingService:
 
             matches = []
             for idx, match_data in enumerate(matches_data):
-                matches.append({
-                    "match_id": idx + 1,
-                    "home_team": match_data["home_team"],
-                    "away_team": match_data["away_team"],
-                    "home_win_odds": match_data["home_win_odds"],
-                    "draw_odds": match_data["draw_odds"],
-                    "away_win_odds": match_data["away_win_odds"],
-                    "kickoff": match_data.get("kickoff"),
-                })
+                matches.append(
+                    {
+                        "match_id": idx + 1,
+                        "home_team": match_data["home_team"],
+                        "away_team": match_data["away_team"],
+                        "home_win_odds": match_data["home_win_odds"],
+                        "draw_odds": match_data["draw_odds"],
+                        "away_win_odds": match_data["away_win_odds"],
+                        "kickoff": match_data.get("kickoff"),
+                    }
+                )
 
             metadata = MatchesMetadata(
                 data_source="scraped",

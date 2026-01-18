@@ -1,14 +1,14 @@
 """Tests for ScrapingService orchestration logic"""
 
 from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import select
 
 from app.db.models import League, Match, ScrapedOdds, ScrapeJob, Team
 from app.repositories.odds_repository import OddsRepository
-from app.services.scraping_service import MatchesMetadata, ScrapingService
+from app.services.scraping_service import ScrapingService
 
 
 async def create_test_match(session, match_id: int = 1) -> Match:

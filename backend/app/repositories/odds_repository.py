@@ -2,8 +2,10 @@
 
 from datetime import datetime, timedelta
 from typing import Any, Optional
-from sqlalchemy import select, update, func
+
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.db.models import ScrapedOdds, ScrapeJob
 
 
@@ -13,11 +15,7 @@ class OddsRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def save_odds(
-        self,
-        odds_data: list[dict[str, Any]],
-        bookmaker: str = "superbet"
-    ) -> None:
+    async def save_odds(self, odds_data: list[dict[str, Any]], bookmaker: str = "superbet") -> None:
         """
         Save odds to database, managing is_latest flag.
 
@@ -33,10 +31,7 @@ class OddsRepository:
             # Mark previous odds as not latest
             await self.session.execute(
                 update(ScrapedOdds)
-                .where(
-                    ScrapedOdds.match_id == match_id,
-                    ScrapedOdds.bookmaker == bookmaker
-                )
+                .where(ScrapedOdds.match_id == match_id, ScrapedOdds.bookmaker == bookmaker)
                 .values(is_latest=False)
             )
 
@@ -47,16 +42,14 @@ class OddsRepository:
                 home_win_odds=odds_dict["home_win_odds"],
                 draw_odds=odds_dict["draw_odds"],
                 away_win_odds=odds_dict["away_win_odds"],
-                is_latest=True
+                is_latest=True,
             )
             self.session.add(new_odds)
 
         await self.session.commit()
 
     async def get_latest_odds(
-        self,
-        match_id: int,
-        bookmaker: str = "superbet"
+        self, match_id: int, bookmaker: str = "superbet"
     ) -> Optional[ScrapedOdds]:
         """
         Get the latest odds for a specific match.
@@ -69,19 +62,16 @@ class OddsRepository:
             Latest ScrapedOdds record or None if not found
         """
         result = await self.session.execute(
-            select(ScrapedOdds)
-            .where(
+            select(ScrapedOdds).where(
                 ScrapedOdds.match_id == match_id,
                 ScrapedOdds.bookmaker == bookmaker,
-                ScrapedOdds.is_latest == True
+                ScrapedOdds.is_latest == True,  # noqa: E712
             )
         )
         return result.scalar_one_or_none()
 
     async def get_historical_odds(
-        self,
-        match_id: int,
-        bookmaker: str = "superbet"
+        self, match_id: int, bookmaker: str = "superbet"
     ) -> list[ScrapedOdds]:
         """
         Get all historical odds for a match.
@@ -95,10 +85,7 @@ class OddsRepository:
         """
         result = await self.session.execute(
             select(ScrapedOdds)
-            .where(
-                ScrapedOdds.match_id == match_id,
-                ScrapedOdds.bookmaker == bookmaker
-            )
+            .where(ScrapedOdds.match_id == match_id, ScrapedOdds.bookmaker == bookmaker)
             .order_by(ScrapedOdds.scraped_at.desc())
         )
         return list(result.scalars().all())
@@ -118,15 +105,12 @@ class OddsRepository:
         cutoff_time = datetime.utcnow() - timedelta(hours=hours)
 
         result = await self.session.execute(
-            select(func.count(ScrapeJob.id))
-            .where(ScrapeJob.started_at >= cutoff_time)
+            select(func.count(ScrapeJob.id)).where(ScrapeJob.started_at >= cutoff_time)
         )
         return result.scalar_one()
 
     async def create_scrape_job(
-        self,
-        status: str = "pending",
-        user_agent: Optional[str] = None
+        self, status: str = "pending", user_agent: Optional[str] = None
     ) -> int:
         """
         Create a new scrape job record.
@@ -138,21 +122,14 @@ class OddsRepository:
         Returns:
             ID of the created scrape job
         """
-        job = ScrapeJob(
-            status=status,
-            user_agent=user_agent
-        )
+        job = ScrapeJob(status=status, user_agent=user_agent)
         self.session.add(job)
         await self.session.commit()
         await self.session.refresh(job)
         return job.id
 
     async def update_scrape_job(
-        self,
-        job_id: int,
-        status: str,
-        matches_found: int = 0,
-        error_message: Optional[str] = None
+        self, job_id: int, status: str, matches_found: int = 0, error_message: Optional[str] = None
     ) -> None:
         """
         Update scrape job with completion status.
@@ -170,7 +147,7 @@ class OddsRepository:
                 status=status,
                 completed_at=datetime.utcnow(),
                 matches_found=matches_found,
-                error_message=error_message
+                error_message=error_message,
             )
         )
         await self.session.commit()
@@ -185,7 +162,5 @@ class OddsRepository:
         Returns:
             ScrapeJob record or None if not found
         """
-        result = await self.session.execute(
-            select(ScrapeJob).where(ScrapeJob.id == job_id)
-        )
+        result = await self.session.execute(select(ScrapeJob).where(ScrapeJob.id == job_id))
         return result.scalar_one_or_none()

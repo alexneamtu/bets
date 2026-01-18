@@ -1,7 +1,7 @@
 """Custom exceptions for web scraping"""
 
 
-class ScrapingException(Exception):
+class ScrapingException(Exception):  # noqa: N818
     """Base exception for scraping errors"""
 
     pass

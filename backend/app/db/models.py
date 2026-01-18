@@ -100,7 +100,9 @@ class ScrapedOdds(Base):
         CheckConstraint("draw_odds > 1.0", name="chk_draw_odds"),
         CheckConstraint("away_win_odds > 1.0", name="chk_away_odds"),
         Index("idx_scraped_odds_match", "match_id", "scraped_at", postgresql_using="btree"),
-        Index("idx_scraped_odds_latest", "match_id", "is_latest", postgresql_where="is_latest = true"),
+        Index(
+            "idx_scraped_odds_latest", "match_id", "is_latest", postgresql_where="is_latest = true"
+        ),
         Index("idx_scraped_odds_bookmaker", "bookmaker"),
     )
 

@@ -7,7 +7,7 @@ import asyncio
 import logging
 import random
 from datetime import datetime, timedelta, timezone
-from typing import Any, List, Optional, Set, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, List, Optional, Set
 
 from app.config import settings
 from app.models.match import Match, Odds

@@ -1,6 +1,7 @@
 """Test browser configuration"""
 
 import os
+
 import pytest
 from playwright.async_api import async_playwright
 
@@ -12,8 +13,7 @@ from app.scrapers.browser_config import (
 
 # Skip browser tests in CI where Playwright browsers aren't installed
 pytestmark = pytest.mark.skipif(
-    os.environ.get("CI") == "true",
-    reason="Playwright browsers not installed in CI"
+    os.environ.get("CI") == "true", reason="Playwright browsers not installed in CI"
 )
 
 
