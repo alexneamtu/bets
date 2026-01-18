@@ -2,10 +2,12 @@
 Expected Value calculator adapter
 Adapted from jbram22/ev_sports_betting repository
 """
+
 import logging
-from typing import Dict, Any
+from typing import Any, Dict
 
 logger = logging.getLogger(__name__)
+
 
 def decimal_to_fractional(decimal_odds: float) -> float:
     """
@@ -18,6 +20,7 @@ def decimal_to_fractional(decimal_odds: float) -> float:
         Fractional odds (e.g., 1.50)
     """
     return decimal_odds - 1.0
+
 
 def expected_value(bet_size: float, fair_win_prob: float, decimal_odds: float) -> float:
     """
@@ -36,6 +39,7 @@ def expected_value(bet_size: float, fair_win_prob: float, decimal_odds: float) -
     win = (bet_size * decimal_odds) - bet_size
     ev = (win * fair_win_prob) - ((1 - fair_win_prob) * bet_size)
     return ev
+
 
 def kelly_criterion(p_win: float, fractional_odds: float) -> float:
     """
@@ -60,11 +64,12 @@ def kelly_criterion(p_win: float, fractional_odds: float) -> float:
     fraction = p_win - (1 - p_win) / fractional_odds
     return max(0.0, fraction)
 
+
 def calculate_ev_and_kelly(
     model_prob: float,
     bookmaker_odds: float,
     bankroll: float = 1000.0,
-    fractional_kelly: float = 0.25
+    fractional_kelly: float = 0.25,
 ) -> Dict[str, Any]:
     """
     Calculate expected value and recommended bet size using Kelly Criterion
@@ -90,7 +95,7 @@ def calculate_ev_and_kelly(
             "edge_percentage": 0.0,
             "recommended_bet": 0.0,
             "recommendation": "SKIP",
-            "kelly_fraction": 0.0
+            "kelly_fraction": 0.0,
         }
 
     ev_per_unit = expected_value(1.0, model_prob, bookmaker_odds)
@@ -118,6 +123,5 @@ def calculate_ev_and_kelly(
         "edge_percentage": edge_percentage,
         "recommended_bet": bet_size,
         "recommendation": recommendation,
-        "kelly_fraction": kelly_fraction_full
+        "kelly_fraction": kelly_fraction_full,
     }
-

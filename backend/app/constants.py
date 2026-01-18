@@ -9,8 +9,4 @@ MIN_EDGE_BET = 5.0
 MIN_EDGE_CONSIDER = 2.0
 
 # Color mappings for recommendations
-RECOMMENDATION_COLORS = {
-    "BET": "success",
-    "CONSIDER": "warning",
-    "SKIP": "danger"
-}
+RECOMMENDATION_COLORS = {"BET": "success", "CONSIDER": "warning", "SKIP": "danger"}

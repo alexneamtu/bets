@@ -1,10 +1,12 @@
 import pytest
+
 from app.adapters.penaltyblog_adapter import (
     calculate_expected_goals,
     calculate_match_probabilities,
     predict_match,
-    validate_probabilities
+    validate_probabilities,
 )
+
 
 class TestPoissonModel:
     def test_expected_goals_home_advantage(self):
@@ -32,8 +34,6 @@ class TestPoissonModel:
 
     def test_unknown_team_defaults(self):
         # Should handle unknown teams with default strength
-        home_xg, away_xg = calculate_expected_goals(
-            "Unknown Team", "Another Unknown"
-        )
+        home_xg, away_xg = calculate_expected_goals("Unknown Team", "Another Unknown")
         assert home_xg > 0
         assert away_xg > 0

@@ -2,14 +2,17 @@
 Dixon-Coles model adapter using penaltyblog package.
 This will replace the simplified Poisson model when historical data is available.
 """
-from typing import Dict, Any, Optional
-import pandas as pd
-from penaltyblog.models import DixonColesGoalModel # type: ignore
-from app.config import settings
+
 import logging
+from typing import Any, Dict, Optional
+
+import pandas as pd
+from penaltyblog.models import DixonColesGoalModel  # type: ignore
+
 from app.adapters.penaltyblog_adapter import predict_match as predict_match_poisson
 
 logger = logging.getLogger(__name__)
+
 
 class DixonColesPredictor:
     """Dixon-Coles model for match prediction."""
@@ -31,14 +34,14 @@ class DixonColesPredictor:
                 - match_date: datetime
         """
         logger.info("Fitting Dixon-Coles model...")
-        # Note: penaltyblog API might vary slightly by version. 
+        # Note: penaltyblog API might vary slightly by version.
         # DixonColesGoalModel expects specific dataframe structure.
         self.model = DixonColesGoalModel(
             historical_data["home_goals"],
             historical_data["away_goals"],
             historical_data["home_team"],
             historical_data["away_team"],
-            historical_data["match_date"]
+            historical_data["match_date"],
         )
 
         # Fit model with time decay weighting
@@ -64,15 +67,17 @@ class DixonColesPredictor:
             "probabilities": {
                 "home_win": prediction.home_win,
                 "draw": prediction.draw,
-                "away_win": prediction.away_win
+                "away_win": prediction.away_win,
             },
             "expected_home_goals": prediction.home_exp,
             "expected_away_goals": prediction.away_exp,
-            "expected_score": f"{prediction.home_exp:.1f} - {prediction.away_exp:.1f}"
+            "expected_score": f"{prediction.home_exp:.1f} - {prediction.away_exp:.1f}",
         }
+
 
 # Global predictor instance (singleton pattern)
 _predictor: Optional[DixonColesPredictor] = None
+
 
 def get_predictor() -> DixonColesPredictor:
     """Get or create Dixon-Coles predictor."""
@@ -81,10 +86,8 @@ def get_predictor() -> DixonColesPredictor:
         _predictor = DixonColesPredictor()
     return _predictor
 
-def predict_match_dixon_coles(
-    home_team: str,
-    away_team: str
-) -> Dict[str, Any]:
+
+def predict_match_dixon_coles(home_team: str, away_team: str) -> Dict[str, Any]:
     """
     Predict match using Dixon-Coles model if available,
     otherwise fall back to simplified Poisson.

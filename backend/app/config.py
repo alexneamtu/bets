@@ -1,5 +1,7 @@
-from pydantic_settings import BaseSettings
 from typing import List
+
+from pydantic_settings import BaseSettings
+
 
 class Settings(BaseSettings):
     # Application
@@ -9,7 +11,7 @@ class Settings(BaseSettings):
     sentry_dsn: str = ""
 
     # Server
-    api_host: str = "0.0.0.0"
+    api_host: str = "0.0.0.0"  # nosec B104
     api_port: int = 8000
     cors_origins: List[str] = ["http://localhost:5173", "http://localhost:3000"]
 
@@ -32,5 +34,6 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         case_sensitive = False
+
 
 settings = Settings()

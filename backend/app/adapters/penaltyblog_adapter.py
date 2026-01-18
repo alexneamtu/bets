@@ -5,23 +5,24 @@ TODO: Replace with penaltyblog package once historical data is available
 
 Based on Dixon-Coles model parameters from reference implementation
 """
-import logging
-import math
-from typing import Dict, Any, Tuple
-from scipy.stats import poisson
-import numpy as np
-from app.config import settings
-from functools import lru_cache
-
-logger = logging.getLogger(__name__)
 
 import json
-from pathlib import Path
+import logging
 from datetime import datetime
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Dict, Tuple
+
+from scipy.stats import poisson
+
+from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 # Replace static TEAM_STRENGTH with dynamic loading
 _team_ratings_cache = None
 _cache_time = None
+
 
 def load_team_ratings() -> Dict[str, Dict[str, float]]:
     """Load team ratings from JSON file."""
@@ -40,6 +41,7 @@ def load_team_ratings() -> Dict[str, Dict[str, float]]:
         logger.error(f"Error loading team ratings: {e}")
         return {}
 
+
 def get_team_strength(team_name: str) -> Dict[str, float]:
     """
     Get team strength parameters
@@ -55,23 +57,23 @@ def get_team_strength(team_name: str) -> Dict[str, float]:
 
     # Reload ratings every hour
     now = datetime.now()
-    if (_team_ratings_cache is None or
-        _cache_time is None or
-        (now - _cache_time).total_seconds() > 3600):
+    if (
+        _team_ratings_cache is None
+        or _cache_time is None
+        or (now - _cache_time).total_seconds() > 3600
+    ):
         _team_ratings_cache = load_team_ratings()
         _cache_time = now
 
     # Use dynamic ratings if available
     if _team_ratings_cache and team_name in _team_ratings_cache:
         return _team_ratings_cache[team_name]
-    
+
     # Fallback to defaults or static list if needed (omitted for brevity as we want dynamic)
     return {"attack": 1.0, "defense": 1.0}
 
-def calculate_expected_goals(
-    home_team: str,
-    away_team: str
-) -> tuple[float, float]:
+
+def calculate_expected_goals(home_team: str, away_team: str) -> tuple[float, float]:
     """
     Calculate expected goals using Poisson distribution
 
@@ -90,16 +92,15 @@ def calculate_expected_goals(
     away_strength = get_team_strength(away_team)
 
     expected_home_goals = (
-        settings.league_avg_goals / 2 *
-        settings.home_advantage *
-        home_strength["attack"] *
-        away_strength["defense"]
+        settings.league_avg_goals
+        / 2
+        * settings.home_advantage
+        * home_strength["attack"]
+        * away_strength["defense"]
     )
 
     expected_away_goals = (
-        settings.league_avg_goals / 2 *
-        away_strength["attack"] *
-        home_strength["defense"]
+        settings.league_avg_goals / 2 * away_strength["attack"] * home_strength["defense"]
     )
 
     logger.debug(
@@ -109,11 +110,10 @@ def calculate_expected_goals(
 
     return expected_home_goals, expected_away_goals
 
+
 @lru_cache(maxsize=128)
 def _calculate_poisson_grid(
-    expected_home: float,
-    expected_away: float,
-    max_goals: int
+    expected_home: float, expected_away: float, max_goals: int
 ) -> Tuple[float, float, float, int, int]:
     """
     Calculate Poisson probabilities with caching.
@@ -159,13 +159,11 @@ def _calculate_poisson_grid(
         prob_draw /= total
         prob_away_win /= total
 
-    return (prob_home_win, prob_draw, prob_away_win,
-            most_likely_home, most_likely_away)
+    return (prob_home_win, prob_draw, prob_away_win, most_likely_home, most_likely_away)
+
 
 def calculate_match_probabilities(
-    expected_home_goals: float,
-    expected_away_goals: float,
-    max_goals: int = 0
+    expected_home_goals: float, expected_away_goals: float, max_goals: int = 0
 ) -> Dict[str, float]:
     """
     Calculate match outcome probabilities using Poisson distribution
@@ -180,16 +178,13 @@ def calculate_match_probabilities(
     """
     if max_goals == 0:
         max_goals = settings.max_goals
-    
-    (prob_home, prob_draw, prob_away, _, _) = _calculate_poisson_grid(
+
+    prob_home, prob_draw, prob_away, _, _ = _calculate_poisson_grid(
         expected_home_goals, expected_away_goals, max_goals
     )
-    
-    return {
-        "home_win": prob_home,
-        "draw": prob_draw,
-        "away_win": prob_away
-    }
+
+    return {"home_win": prob_home, "draw": prob_draw, "away_win": prob_away}
+
 
 def predict_match(home_team: str, away_team: str) -> Dict[str, Any]:
     """
@@ -215,36 +210,27 @@ def predict_match(home_team: str, away_team: str) -> Dict[str, Any]:
     """
     logger.info(f"Predicting: {home_team} vs {away_team}")
 
-    expected_home_goals, expected_away_goals = calculate_expected_goals(
-        home_team, away_team
-    )
+    expected_home_goals, expected_away_goals = calculate_expected_goals(home_team, away_team)
 
     # Use cached calculation
-    (prob_home, prob_draw, prob_away,
-     likely_home, likely_away) = _calculate_poisson_grid(
-        expected_home_goals,
-        expected_away_goals,
-        settings.max_goals
+    prob_home, prob_draw, prob_away, likely_home, likely_away = _calculate_poisson_grid(
+        expected_home_goals, expected_away_goals, settings.max_goals
     )
-    
+
     # Calculate probability of most likely score (separate calculation but fast)
-    score_prob = (
-        poisson.pmf(likely_home, expected_home_goals) * 
-        poisson.pmf(likely_away, expected_away_goals)
+    score_prob = poisson.pmf(likely_home, expected_home_goals) * poisson.pmf(
+        likely_away, expected_away_goals
     )
 
     return {
-        "probabilities": {
-            "home_win": prob_home,
-            "draw": prob_draw,
-            "away_win": prob_away
-        },
+        "probabilities": {"home_win": prob_home, "draw": prob_draw, "away_win": prob_away},
         "expected_score": f"{expected_home_goals:.1f} - {expected_away_goals:.1f}",
         "expected_home_goals": round(expected_home_goals, 2),
         "expected_away_goals": round(expected_away_goals, 2),
         "most_likely_score": f"{likely_home}-{likely_away}",
-        "most_likely_score_probability": round(score_prob * 100, 1)
+        "most_likely_score_probability": round(score_prob * 100, 1),
     }
+
 
 def validate_probabilities(probabilities: Dict[str, float]) -> bool:
     """
