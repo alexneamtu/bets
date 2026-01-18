@@ -39,123 +39,152 @@ function MatchCard({ match }) {
   };
 
   const getRecommendationClass = (advice) => {
-    switch (advice) {
-      case 'BET':
-        return 'text-success fw-bold';
-      case 'CONSIDER':
-        return 'text-warning fw-bold';
-      case 'SKIP':
-        return 'text-danger';
-      default:
-        return '';
-    }
+    const classes = {
+      'BET': 'text-success fw-bold',
+      'CONSIDER': 'text-warning fw-bold',
+      'SKIP': 'text-danger'
+    };
+    return classes[advice] || '';
+  };
+
+  // Add semantic labels for screen readers
+  const getRecommendationLabel = (advice) => {
+    const labels = {
+      'BET': 'Recommended: Place Bet',
+      'CONSIDER': 'Suggested: Consider Betting',
+      'SKIP': 'Not Recommended: Skip'
+    };
+    return labels[advice] || advice;
   };
 
   return (
     <div className="card mb-3 shadow-sm">
       <div className="card-body">
-        <div className="row align-items-center">
-          <div className="col-md-5">
-            <h5 className="card-title mb-1">{match.home_team}</h5>
-            <small className="text-muted">vs</small>
-            <h5 className="card-title mt-1">{match.away_team}</h5>
-            <small className="text-muted">
-              {formatKickoff(match.kickoff)} • {match.league}
-            </small>
-          </div>
+        {/* Add semantic HTML */}
+        <article aria-label={`Match: ${match.home_team} vs ${match.away_team}`}>
+          <header className="row align-items-center">
+            <div className="col-md-5">
+              <h5 className="card-title mb-1">{match.home_team}</h5>
+              <small className="text-muted">vs</small>
+              <h5 className="card-title mt-1">{match.away_team}</h5>
+              <small className="text-muted">
+                <time dateTime={match.kickoff}>
+                  {formatKickoff(match.kickoff)}
+                </time> • {match.league}
+              </small>
+            </div>
 
-          <div className="col-md-4">
-            <div className="d-flex justify-content-around align-items-center">
-              <div className="text-center">
-                <small className="text-muted d-block">1</small>
-                <strong>{match.odds['1'].toFixed(2)}</strong>
-              </div>
-              <div className="text-center">
-                <small className="text-muted d-block">X</small>
-                <strong>{match.odds.X.toFixed(2)}</strong>
-              </div>
-              <div className="text-center">
-                <small className="text-muted d-block">2</small>
-                <strong>{match.odds['2'].toFixed(2)}</strong>
+            <div className="col-md-4" aria-label="Match odds">
+              {/* Add aria-labels for accessibility */}
+              <div className="d-flex justify-content-around align-items-center">
+                <div className="text-center">
+                  <small className="text-muted d-block">Home Win</small>
+                  <strong aria-label={`Home win odds: ${match.odds['1']}`}>
+                    {match.odds['1'].toFixed(2)}
+                  </strong>
+                </div>
+                <div className="text-center">
+                  <small className="text-muted d-block">Draw</small>
+                  <strong aria-label={`Draw odds: ${match.odds.X}`}>
+                    {match.odds.X.toFixed(2)}
+                  </strong>
+                </div>
+                <div className="text-center">
+                  <small className="text-muted d-block">Away Win</small>
+                  <strong aria-label={`Away win odds: ${match.odds['2']}`}>
+                    {match.odds['2'].toFixed(2)}
+                  </strong>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="col-md-3 text-end">
-            <button
-              className="btn btn-primary btn-sm"
-              onClick={handleAnalyze}
-              disabled={loading}
-            >
-              {loading ? (
-                <>
-                  <span className="spinner-border spinner-border-sm me-2" />
-                  Analyzing...
-                </>
-              ) : (
-                'Analyze'
-              )}
-            </button>
-          </div>
-        </div>
-
-        {error && (
-          <div className="alert alert-danger mt-3 mb-0" role="alert">
-            {error}
-          </div>
-        )}
-
-        {showAnalysis && analysis && (
-          <div className="mt-3 pt-3 border-top">
-            <div className="row">
-              <div className="col-md-6">
-                <h6 className="mb-2">
-                  Expected Score
-                  <ValueBadge
-                    ev={analysis.recommendation.ev}
-                    edgePercentage={analysis.recommendation.edge_percentage}
-                  />
-                </h6>
-                <p className="mb-2">
-                  <strong>{analysis.prediction.expected_score}</strong>
-                </p>
-                <small className="text-muted">
-                  Probabilities: {(analysis.prediction.probabilities.home_win * 100).toFixed(1)}% /{' '}
-                  {(analysis.prediction.probabilities.draw * 100).toFixed(1)}% /{' '}
-                  {(analysis.prediction.probabilities.away_win * 100).toFixed(1)}%
-                </small>
-              </div>
-
-              <div className="col-md-6">
-                <h6 className="mb-2">Recommendation</h6>
-                <p className={`mb-2 ${getRecommendationClass(analysis.recommendation.advice)}`}>
-                  {analysis.recommendation.advice} {analysis.recommendation.outcome}
-                </p>
-                {analysis.recommendation.ev > 0 && (
-                  <div>
-                    <small className="text-muted d-block">
-                      Edge: {analysis.recommendation.edge_percentage.toFixed(2)}%
-                    </small>
-                    <small className="text-muted d-block">
-                      Suggested bet: ${analysis.recommendation.recommended_bet.toFixed(2)}
-                    </small>
-                    <small className="text-muted d-block">
-                      Confidence: {analysis.recommendation.confidence}
-                    </small>
-                  </div>
+            <div className="col-md-3 text-end">
+              <button
+                className="btn btn-primary btn-sm"
+                onClick={handleAnalyze}
+                disabled={loading}
+                aria-label={`Analyze match between ${match.home_team} and ${match.away_team}`}
+              >
+                {loading ? (
+                  <>
+                    <span
+                      className="spinner-border spinner-border-sm me-2"
+                      role="status"
+                      aria-hidden="true"
+                    />
+                    <span className="visually-hidden">Analyzing...</span>
+                    Analyzing...
+                  </>
+                ) : (
+                  'Analyze'
                 )}
-              </div>
+              </button>
             </div>
+          </header>
 
-            {analysis.sentiment && (
-              <div className="mt-2">
-                <small className="text-muted">
-                  Sentiment: {analysis.sentiment.interpretation} ({analysis.sentiment.score.toFixed(2)})
-                </small>
+          {error && (
+            <div className="alert alert-danger mt-3 mb-0" role="alert">
+              {error}
+            </div>
+          )}
+
+          {showAnalysis && analysis && (
+            <section
+              className="mt-3 pt-3 border-top"
+              aria-label="Match analysis results"
+            >
+              <div className="row">
+                <div className="col-md-6">
+                  <h6 className="mb-2">
+                    Expected Score
+                    <ValueBadge
+                      ev={analysis.recommendation.ev}
+                      edgePercentage={analysis.recommendation.edge_percentage}
+                    />
+                  </h6>
+                  <p className="mb-2">
+                    <strong>{analysis.prediction.expected_score}</strong>
+                  </p>
+                  <small className="text-muted">
+                    Probabilities: {(analysis.prediction.probabilities.home_win * 100).toFixed(1)}% Home /{' '}
+                    {(analysis.prediction.probabilities.draw * 100).toFixed(1)}% Draw /{' '}
+                    {(analysis.prediction.probabilities.away_win * 100).toFixed(1)}% Away
+                  </small>
+                </div>
+
+                <div className="col-md-6">
+                  <h6 className="mb-2">Recommendation</h6>
+                  <p
+                    className={`mb-2 ${getRecommendationClass(analysis.recommendation.advice)}`}
+                    aria-label={getRecommendationLabel(analysis.recommendation.advice)}
+                  >
+                    {/* Add icon for visual + text for screen readers */}
+                    {analysis.recommendation.advice === 'BET' && (
+                      <span className="me-2" aria-hidden="true">✓</span>
+                    )}
+                    {analysis.recommendation.advice === 'SKIP' && (
+                      <span className="me-2" aria-hidden="true">✗</span>
+                    )}
+                    {analysis.recommendation.advice} {analysis.recommendation.outcome}
+                  </p>
+                  {analysis.recommendation.ev > 0 && (
+                    <div>
+                      <small className="text-muted d-block">
+                        Edge: {analysis.recommendation.edge_percentage.toFixed(2)}%
+                      </small>
+                      <small className="text-muted d-block">
+                        Suggested bet: ${analysis.recommendation.recommended_bet.toFixed(2)}
+                      </small>
+                      <small className="text-muted d-block">
+                        Confidence: {analysis.recommendation.confidence}
+                      </small>
+                    </div>
+                  )}
+                </div>
               </div>
-            )}
-          </div>
-        )}
+            </section>
+          )}
+        </article>
       </div>
     </div>
   );

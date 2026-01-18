@@ -4,7 +4,7 @@ uvicorn[standard]==0.27.0
 pydantic==2.5.3
 
 # Prediction Engine (for future use with historical data)
-# penaltyblog>=1.0.0
+penaltyblog>=1.8.0
 
 # Data Processing & Statistics
 pandas==2.2.0
@@ -19,3 +19,38 @@ lxml==5.1.0
 
 # Utilities
 python-dateutil==2.8.2
+
+# Testing
+pytest==7.4.3
+pytest-asyncio==0.21.1
+pytest-cov==4.1.0
+
+# Type Checking
+mypy==1.8.0
+
+# Configuration
+python-dotenv==1.0.0
+pydantic-settings==2.1.0
+
+# Security
+slowapi==0.1.9
+
+# Performance
+cachetools==5.3.2
+
+# Logging
+python-json-logger==2.0.7
+
+# Linting
+ruff==0.1.11
+black==23.12.1
+
+# Database
+alembic==1.13.1
+asyncpg==0.29.0
+sqlalchemy[asyncio]==2.0.25
+
+# Monitoring
+sentry-sdk[fastapi]==1.40.0
+prometheus-client==0.19.0
+prometheus-fastapi-instrumentator==6.1.0

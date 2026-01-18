@@ -1,25 +1,247 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Path, Request
 from fastapi.middleware.cors import CORSMiddleware
-from typing import List
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.openapi.utils import get_openapi
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
+from typing import List, Dict
 import logging
+import traceback
+import time
+from datetime import datetime
+
+import sentry_sdk
+from sentry_sdk.integrations.fastapi import FastApiIntegration
+from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
+from prometheus_client import Counter, Histogram, Gauge
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.models.match import Match, MatchAnalysis, MatchesResponse, AnalysisResponse
 from app.adapters.odds_harvester_adapter import get_matches
 from app.adapters.penaltyblog_adapter import predict_match
 from app.adapters.ev_calculator_adapter import calculate_ev_and_kelly
+from app.config import settings
+from app.middleware.validation import ValidationMiddleware
+from app.logging_config import setup_logging
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+# Setup structured logging
+logger = setup_logging(settings.log_level)
 
-app = FastAPI(title="Sports Betting Optimizer", version="1.0.0")
+# Setup Sentry
+if settings.sentry_dsn:
+    sentry_sdk.init(
+        dsn=settings.sentry_dsn,
+        environment=settings.env,
+        traces_sample_rate=0.1,
+        profiles_sample_rate=0.1,
+        integrations=[
+            FastApiIntegration(),
+            SqlalchemyIntegration(),
+        ],
+        before_send=lambda event, hint: event if settings.env == "production" else None
+    )
 
+# Module-level cache for match lookup
+_matches_by_id: Dict[int, Match] = {}
+
+async def get_match_by_id(match_id: int) -> Match:
+    """Get single match efficiently without fetching all matches if cached."""
+    # Check in-memory cache first
+    if match_id in _matches_by_id:
+        return _matches_by_id[match_id]
+
+    # Fetch all and populate cache
+    matches = await get_matches()
+    _matches_by_id.clear()
+    for match in matches:
+        _matches_by_id[match.id] = match
+
+    if match_id not in _matches_by_id:
+        raise HTTPException(status_code=404, detail=f"Match {match_id} not found")
+
+    return _matches_by_id[match_id]
+
+limiter = Limiter(key_func=get_remote_address)
+
+app = FastAPI(
+    title="Sports Betting Optimizer API",
+    description="""
+    API for analyzing football matches using Poisson distribution predictions
+    and Expected Value calculations.
+
+    ## Features
+
+    * **Match Odds**: Get current betting odds for Romanian Liga 1
+    * **Statistical Analysis**: Poisson-based outcome predictions
+    * **Value Detection**: Identify positive expected value (+EV) bets
+    * **Kelly Criterion**: Optimal bet sizing recommendations
+
+    ## Authentication
+
+    Currently no authentication required (development mode).
+
+    ## Rate Limits
+
+    * `/api/matches`: 10 requests/minute
+    * `/api/analyze`: 30 requests/minute
+    """,
+    version="1.0.0",
+    contact={
+        "name": "API Support",
+        "url": "https://github.com/alexneamtu/bets",
+        "email": "support@example.com"
+    },
+    license_info={
+        "name": "MIT",
+    }
+)
+
+def custom_openapi():
+    if app.openapi_schema:
+        return app.openapi_schema
+
+    openapi_schema = get_openapi(
+        title=app.title,
+        version=app.version,
+        description=app.description,
+        routes=app.routes,
+    )
+
+    # Add examples to schema
+    if "/api/analyze/{match_id}" in openapi_schema["paths"]:
+        openapi_schema["paths"]["/api/analyze/{match_id}"]["post"]["responses"]["200"]["content"]["application/json"]["example"] = {
+            "match_id": 1,
+            "prediction": {
+                "probabilities": {
+                    "home_win": 0.67,
+                    "draw": 0.18,
+                    "away_win": 0.15
+                },
+                "expected_score": "2.3 - 1.0",
+                "expected_home_goals": 2.3,
+                "expected_away_goals": 1.0,
+                "most_likely_score": "2-1",
+                "most_likely_score_probability": 12.5
+            },
+            "sentiment": {
+                "score": 0.0,
+                "interpretation": "neutral"
+            },
+            "recommendation": {
+                "outcome": "Home Win",
+                "ev": 0.75,
+                "edge_percentage": 75.0,
+                "recommended_bet": 116.52,
+                "advice": "BET",
+                "confidence": "high"
+            }
+        }
+
+    app.openapi_schema = openapi_schema
+    return app.openapi_schema
+
+app.openapi = custom_openapi
+
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+# Prometheus Instrumentation
+instrumentator = Instrumentator(
+    should_group_status_codes=False,
+    should_ignore_untemplated=True,
+    should_instrument_requests_inprogress=True,
+    excluded_handlers=["/metrics", "/health"],
+    env_var_name="ENABLE_METRICS",
+    inprogress_name="http_requests_inprogress",
+    inprogress_labels=True,
+)
+
+# Custom Metrics
+prediction_requests = Counter(
+    'prediction_requests_total',
+    'Total number of prediction requests',
+    ['outcome', 'recommendation']
+)
+
+prediction_latency = Histogram(
+    'prediction_latency_seconds',
+    'Prediction processing latency',
+    buckets=[0.01, 0.05, 0.1, 0.5, 1.0, 2.5, 5.0]
+)
+
+# Instrument FastAPI
+instrumentator.instrument(app).expose(app, endpoint="/metrics")
+
+# Global Exception Handler
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    """Catch-all exception handler for unexpected errors."""
+    logger.error(
+        f"Unhandled exception",
+        extra={
+            "path": request.url.path,
+            "method": request.method,
+            "error": str(exc),
+            "traceback": traceback.format_exc() if settings.debug else None
+        }
+    )
+
+    return JSONResponse(
+        status_code=500,
+        content={
+            "detail": "An unexpected error occurred. Please try again later.",
+            "path": request.url.path
+        }
+    )
+
+# Request Logging Middleware
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    """Log all requests with timing."""
+    start_time = time.time()
+
+    response = await call_next(request)
+
+    process_time = (time.time() - start_time) * 1000  # ms
+    logger.info(
+        f"Request completed",
+        extra={
+            "method": request.method,
+            "path": request.url.path,
+            "status_code": response.status_code,
+            "duration_ms": round(process_time, 2)
+        }
+    )
+
+    return response
+
+# CORS Middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Custom Validation Middleware
+app.add_middleware(ValidationMiddleware)
+
+# Trusted Host Middleware (in production)
+if settings.env == "production":
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["*"]) # Should be configured specifically
+
+# Security Headers Middleware
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
 
 @app.get("/")
 async def root():
@@ -32,8 +254,26 @@ async def root():
         }
     }
 
+@app.get("/health")
+async def health_check():
+    """Comprehensive health check endpoint."""
+    health_status = {
+        "status": "healthy",
+        "timestamp": datetime.utcnow().isoformat(),
+        "version": "1.0.0",
+        "checks": {}
+    }
+    
+    # In a real app, we would check DB and Redis connections here.
+    # For now, we just report them as not connected or skipped since we don't have them running in this env.
+    health_status["checks"]["database"] = "skipped (not configured)"
+    health_status["checks"]["redis"] = "skipped (not configured)"
+
+    return JSONResponse(content=health_status, status_code=200)
+
 @app.get("/api/matches", response_model=MatchesResponse)
-async def get_all_matches():
+@limiter.limit("10/minute")
+async def get_all_matches(request: Request):
     """
     Fetch all available matches with odds from Superbet.ro
     Falls back to mock data if scraping fails
@@ -43,11 +283,15 @@ async def get_all_matches():
         logger.info(f"Retrieved {len(matches)} matches")
         return MatchesResponse(matches=matches)
     except Exception as e:
-        logger.error(f"Error fetching matches: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"Error fetching matches: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500, 
+            detail="Unable to fetch matches. Please try again later."
+        )
 
 @app.post("/api/analyze/{match_id}", response_model=AnalysisResponse)
-async def analyze_match(match_id: int):
+@limiter.limit("30/minute")
+async def analyze_match(request: Request, match_id: int = Path(..., ge=1, description="Match ID must be positive")):
     """
     Analyze a specific match using Poisson model, sentiment, and EV calculation
 
@@ -57,77 +301,84 @@ async def analyze_match(match_id: int):
     Returns:
         AnalysisResponse with predictions, probabilities, and betting recommendation
     """
-    try:
-        matches = await get_matches()
+    with prediction_latency.time():
+        try:
+            match = await get_match_by_id(match_id)  # More efficient lookup
 
-        match = next((m for m in matches if m.id == match_id), None)
-        if not match:
-            raise HTTPException(status_code=404, detail=f"Match {match_id} not found")
+            # Validate odds are positive and reasonable
+            if match.odds.home_win <= 1.0 or match.odds.home_win > 100.0:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Invalid odds: must be between 1.0 and 100.0"
+                )
 
-        logger.info(f"Analyzing match: {match.home_team} vs {match.away_team}")
+            logger.info(f"Analyzing match: {match.home_team} vs {match.away_team}")
 
-        prediction = predict_match(match.home_team, match.away_team)
+            prediction = predict_match(match.home_team, match.away_team)
 
-        home_win_ev = calculate_ev_and_kelly(
-            prediction["probabilities"]["home_win"],
-            match.odds.home_win,
-            bankroll=1000
-        )
-        draw_ev = calculate_ev_and_kelly(
-            prediction["probabilities"]["draw"],
-            match.odds.draw,
-            bankroll=1000
-        )
-        away_win_ev = calculate_ev_and_kelly(
-            prediction["probabilities"]["away_win"],
-            match.odds.away_win,
-            bankroll=1000
-        )
 
-        best_ev = max(
-            ("Home Win", home_win_ev),
-            ("Draw", draw_ev),
-            ("Away Win", away_win_ev),
-            key=lambda x: x[1]["ev"]
-        )
+            home_win_ev = calculate_ev_and_kelly(
+                prediction["probabilities"]["home_win"],
+                match.odds.home_win,
+                bankroll=settings.default_bankroll,
+                fractional_kelly=settings.kelly_fraction
+            )
+            draw_ev = calculate_ev_and_kelly(
+                prediction["probabilities"]["draw"],
+                match.odds.draw,
+                bankroll=settings.default_bankroll,
+                fractional_kelly=settings.kelly_fraction
+            )
+            away_win_ev = calculate_ev_and_kelly(
+                prediction["probabilities"]["away_win"],
+                match.odds.away_win,
+                bankroll=settings.default_bankroll,
+                fractional_kelly=settings.kelly_fraction
+            )
 
-        outcome, ev_data = best_ev
+            best_ev = max(
+                ("Home Win", home_win_ev),
+                ("Draw", draw_ev),
+                ("Away Win", away_win_ev),
+                key=lambda x: x[1]["ev"]
+            )
 
-        recommendation = {
-            "outcome": outcome,
-            "ev": ev_data["ev"],
-            "edge_percentage": ev_data["edge_percentage"],
-            "recommended_bet": ev_data["recommended_bet"],
-            "advice": ev_data["recommendation"],
-            "confidence": "high" if ev_data["ev"] > 0.1 else "medium" if ev_data["ev"] > 0.05 else "low"
-        }
+            outcome, ev_data = best_ev
 
-        analysis = MatchAnalysis(
-            match_id=match_id,
-            prediction=prediction,
-            sentiment={"score": 0.0, "interpretation": "neutral"},
-            recommendation=recommendation,
-            all_outcomes={
-                "home_win": home_win_ev,
-                "draw": draw_ev,
-                "away_win": away_win_ev
+            recommendation = {
+                "outcome": outcome,
+                "ev": ev_data["ev"],
+                "edge_percentage": ev_data["edge_percentage"],
+                "recommended_bet": ev_data["recommended_bet"],
+                "advice": ev_data["recommendation"],
+                "confidence": (
+                    "high" if ev_data["ev"] > settings.confidence_threshold_high
+                    else "medium" if ev_data["ev"] > settings.confidence_threshold_medium
+                    else "low"
+                )
             }
-        )
 
-        logger.info(f"Analysis complete: {recommendation['advice']} on {outcome} ({recommendation['edge_percentage']:.1f}% edge)")
+            # Record metrics
+            prediction_requests.labels(
+                outcome=outcome,
+                recommendation=recommendation["advice"]
+            ).inc()
 
-        return AnalysisResponse(
-            match_id=match_id,
-            prediction=analysis.prediction,
-            sentiment=analysis.sentiment,
-            recommendation=analysis.recommendation
-        )
+            return AnalysisResponse(
+                match_id=match_id,
+                prediction=prediction,
+                sentiment={"score": 0.0, "interpretation": "neutral"},
+                recommendation=recommendation
+            )
 
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error analyzing match {match_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.error(f"Error analyzing match {match_id}: {e}", exc_info=True)
+            raise HTTPException(
+                status_code=500, 
+                detail="Analysis failed. Please try again later."
+            )
 
 if __name__ == "__main__":
     import uvicorn

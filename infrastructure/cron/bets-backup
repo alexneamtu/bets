@@ -1,0 +1,5 @@
+# Daily backup at 2 AM
+0 2 * * * root /opt/bets/scripts/backup-database.sh >> /var/log/bets-backup.log 2>&1
+
+# Weekly full backup on Sunday at 3 AM
+0 3 * * 0 root /opt/bets/scripts/backup-database.sh --full >> /var/log/bets-backup.log 2>&1

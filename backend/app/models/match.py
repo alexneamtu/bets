@@ -1,12 +1,21 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Dict, Any, Optional
 from datetime import datetime
 
 class Odds(BaseModel):
     """Betting odds for 1X2 market"""
-    home_win: float = Field(..., alias="1", description="Odds for home win")
-    draw: float = Field(..., alias="X", description="Odds for draw")
-    away_win: float = Field(..., alias="2", description="Odds for away win")
+    home_win: float = Field(..., alias="1", description="Odds for home win", gt=1.0, lt=100.0)
+    draw: float = Field(..., alias="X", description="Odds for draw", gt=1.0, lt=100.0)
+    away_win: float = Field(..., alias="2", description="Odds for away win", gt=1.0, lt=100.0)
+
+    @field_validator('home_win', 'draw', 'away_win')
+    @classmethod
+    def validate_odds(cls, v: float) -> float:
+        if v <= 1.0:
+            raise ValueError("Odds must be greater than 1.0")
+        if v > 100.0:
+            raise ValueError("Odds must be less than 100.0")
+        return v
 
     class Config:
         populate_by_name = True
@@ -20,9 +29,9 @@ class Odds(BaseModel):
 
 class Match(BaseModel):
     """Match data with odds"""
-    id: int
-    home_team: str
-    away_team: str
+    id: int = Field(..., gt=0)
+    home_team: str = Field(..., min_length=1, max_length=100)
+    away_team: str = Field(..., min_length=1, max_length=100)
     odds: Odds
     kickoff: str
     league: Optional[str] = "Liga 1"

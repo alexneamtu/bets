@@ -11,8 +11,17 @@ function ValueBadge({ ev, edgePercentage }) {
     return 'bg-warning text-dark';
   };
 
+  const getBadgeLabel = () => {
+    if (edgePercentage >= 10) return 'High value bet';
+    if (edgePercentage >= 7) return 'Good value bet';
+    return 'Moderate value bet';
+  };
+
   return (
-    <span className={`badge ${getBadgeClass()} ms-2`}>
+    <span
+      className={`badge ${getBadgeClass()} ms-2`}
+      aria-label={`${getBadgeLabel()}: ${edgePercentage.toFixed(1)}% expected value`}
+    >
       +{edgePercentage.toFixed(1)}% EV
     </span>
   );

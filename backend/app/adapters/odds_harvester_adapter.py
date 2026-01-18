@@ -8,8 +8,15 @@ from datetime import datetime, timedelta
 import random
 
 from app.models.match import Match, Odds
+from app.config import settings
+from cachetools import TTLCache
+import asyncio
 
 logger = logging.getLogger(__name__)
+
+# Cache matches for 5 minutes (300 seconds)
+_match_cache = TTLCache(maxsize=1, ttl=300)
+_cache_lock = asyncio.Lock()
 
 ROMANIAN_TEAMS = [
     "FCSB", "CFR Cluj", "Universitatea Craiova", "Rapid București",
@@ -20,31 +27,21 @@ ROMANIAN_TEAMS = [
 async def scrape_superbet_odds() -> List[Match]:
     """
     Scrape odds from Superbet.ro using Playwright
-
-    TODO: Implement actual scraping using Playwright
-    Pattern from OddsHarvester:
-    1. Launch browser with anti-detection
-    2. Navigate to https://www.superbet.ro/pariuri-sportive/fotbal/
-    3. Wait for match rows to load
-    4. Extract match data: teams, odds (1, X, 2), kickoff time
-    5. Close browser
-
-    Returns:
-        List of Match objects with odds
     """
+    if settings.use_mock_data:
+        logger.warning("Configured to use mock data, skipping scrape")
+        raise NotImplementedError("Scraping skipped by config")
+
     logger.warning("Playwright scraper not yet implemented, using mock data")
     raise NotImplementedError("Scraping not yet implemented")
 
-def generate_mock_matches(count: int = 8) -> List[Match]:
+def generate_mock_matches(count: int = 0) -> List[Match]:
     """
     Generate realistic mock match data for testing
-
-    Args:
-        count: Number of matches to generate
-
-    Returns:
-        List of Match objects with realistic odds
     """
+    if count == 0:
+        count = settings.mock_match_count
+
     matches = []
     used_teams = set()
 
@@ -93,12 +90,23 @@ def generate_mock_matches(count: int = 8) -> List[Match]:
 async def get_matches() -> List[Match]:
     """
     Get matches with odds - attempts scraping, falls back to mock data
-
-    Returns:
-        List of Match objects
+    Cached to avoid frequent regeneration/scraping
     """
-    try:
-        return await scrape_superbet_odds()
-    except (NotImplementedError, Exception) as e:
-        logger.info(f"Scraping failed or not implemented ({e}), using mock data")
-        return generate_mock_matches(count=8)
+    async with _cache_lock:
+        if "matches" in _match_cache:
+            logger.info("Returning cached matches")
+            return _match_cache["matches"]
+
+        try:
+            matches = await scrape_superbet_odds()
+        except (NotImplementedError, Exception) as e:
+            logger.info(f"Scraping failed or not implemented ({e}), using mock data")
+            matches = generate_mock_matches(count=settings.mock_match_count)
+        
+        _match_cache["matches"] = matches
+        logger.info(f"Cached {len(matches)} matches")
+        return matches
+
+def clear_match_cache():
+    """Clear the match cache (useful for testing)."""
+    _match_cache.clear()

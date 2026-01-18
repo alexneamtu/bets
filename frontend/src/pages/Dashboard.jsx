@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import MatchCard from '../components/MatchCard';
+import MatchCardSkeleton from '../components/MatchCardSkeleton';
 import { fetchMatches } from '../services/api';
 
 function Dashboard() {
@@ -58,11 +59,10 @@ function Dashboard() {
       )}
 
       {loading && matches.length === 0 ? (
-        <div className="text-center py-5">
-          <div className="spinner-border text-primary" role="status">
-            <span className="visually-hidden">Loading...</span>
-          </div>
-          <p className="mt-3 text-muted">Loading matches...</p>
+        <div className="matches-list">
+          {[...Array(3)].map((_, i) => (
+            <MatchCardSkeleton key={i} />
+          ))}
         </div>
       ) : matches.length === 0 ? (
         <div className="alert alert-info" role="alert">

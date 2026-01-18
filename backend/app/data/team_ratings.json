@@ -1,0 +1,24 @@
+{
+  "FCSB": {
+    "attack": 1.25,
+    "defense": 0.78,
+    "last_updated": "2026-01-17",
+    "form_last_5": [3, 1, 3, 3, 0]
+  },
+  "CFR Cluj": {
+    "attack": 1.18,
+    "defense": 0.82,
+    "last_updated": "2026-01-17",
+    "form_last_5": [3, 3, 1, 3, 3]
+  },
+  "Universitatea Craiova": {
+      "attack": 1.05, 
+      "defense": 1.0, 
+      "last_updated": "2026-01-17"
+  },
+  "Rapid București": {
+      "attack": 0.98, 
+      "defense": 1.02, 
+      "last_updated": "2026-01-17"
+  }
+}

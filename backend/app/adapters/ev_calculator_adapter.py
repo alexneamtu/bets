@@ -121,32 +121,3 @@ def calculate_ev_and_kelly(
         "kelly_fraction": kelly_fraction_full
     }
 
-def remove_vig(underdog_odds: float, favorite_odds: float) -> Dict[str, float]:
-    """
-    Remove bookmaker's vig (overround) to get fair probabilities
-
-    Args:
-        underdog_odds: Decimal odds for underdog
-        favorite_odds: Decimal odds for favorite
-
-    Returns:
-        Dictionary with fair probabilities and no-vig odds
-    """
-    underdog_implied = 1 / underdog_odds
-    favorite_implied = 1 / favorite_odds
-
-    total_implied = underdog_implied + favorite_implied
-
-    fair_underdog_prob = underdog_implied / total_implied
-    fair_favorite_prob = favorite_implied / total_implied
-
-    no_vig_underdog_odds = 1 / fair_underdog_prob
-    no_vig_favorite_odds = 1 / fair_favorite_prob
-
-    return {
-        "underdog_prob": fair_underdog_prob,
-        "favorite_prob": fair_favorite_prob,
-        "no_vig_underdog_odds": no_vig_underdog_odds,
-        "no_vig_favorite_odds": no_vig_favorite_odds,
-        "vig_percentage": (total_implied - 1) * 100
-    }
