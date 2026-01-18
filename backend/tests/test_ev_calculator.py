@@ -1,10 +1,12 @@
 import pytest
+
 from app.adapters.ev_calculator_adapter import (
+    calculate_ev_and_kelly,
+    decimal_to_fractional,
     expected_value,
     kelly_criterion,
-    calculate_ev_and_kelly,
-    decimal_to_fractional
 )
+
 
 class TestEVCalculator:
     def test_decimal_to_fractional(self):
@@ -37,10 +39,7 @@ class TestEVCalculator:
 
     def test_calculate_ev_and_kelly_integration(self):
         result = calculate_ev_and_kelly(
-            model_prob=0.6,
-            bookmaker_odds=2.5,
-            bankroll=1000,
-            fractional_kelly=0.25
+            model_prob=0.6, bookmaker_odds=2.5, bankroll=1000, fractional_kelly=0.25
         )
 
         assert result["ev"] > 0  # Positive EV
@@ -50,9 +49,7 @@ class TestEVCalculator:
 
     def test_invalid_probability_handling(self):
         result = calculate_ev_and_kelly(
-            model_prob=1.5,  # Invalid
-            bookmaker_odds=2.0,
-            bankroll=1000
+            model_prob=1.5, bookmaker_odds=2.0, bankroll=1000  # Invalid
         )
         assert result["ev"] == 0.0
         assert result["recommendation"] == "SKIP"
