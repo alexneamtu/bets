@@ -1,5 +1,6 @@
 """Test browser configuration"""
 
+import os
 import pytest
 from playwright.async_api import async_playwright
 
@@ -7,6 +8,12 @@ from app.scrapers.browser_config import (
     configure_page_stealth,
     create_stealth_context,
     get_browser_launch_options,
+)
+
+# Skip browser tests in CI where Playwright browsers aren't installed
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CI") == "true",
+    reason="Playwright browsers not installed in CI"
 )
 
 
