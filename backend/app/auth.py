@@ -32,7 +32,7 @@ def get_jwks() -> dict[str, Any]:
         )
 
 
-def get_public_key(token: str) -> jwt.algorithms.RSAAlgorithm:
+def get_public_key(token: str) -> Any:
     """Get the public key for verifying the JWT."""
     jwks = get_jwks()
 
