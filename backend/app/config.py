@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 
 from pydantic_settings import BaseSettings
 
@@ -30,6 +30,33 @@ class Settings(BaseSettings):
     # Mock Data
     use_mock_data: bool = True
     mock_match_count: int = 8
+
+    # Scraping Configuration
+    scraping_enabled: bool = True
+    scraping_timeout: int = 30
+    scraping_headless: bool = True
+    scraping_max_retries: int = 2
+    scraping_rate_limit_per_hour: int = 20
+
+    # Cache Configuration
+    scraping_cache_ttl: int = 900  # 15 minutes
+    scraping_stale_threshold: int = 3600  # 1 hour
+
+    # Browser Configuration
+    scraping_user_agents: str = (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36,"
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36,"
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
+    )
+
+    # Playwright Configuration
+    playwright_browsers_path: Optional[str] = None
+    playwright_viewport_width: int = 1920
+    playwright_viewport_height: int = 1080
+
+    def get_user_agents(self) -> List[str]:
+        """Parse comma-separated user agents into list"""
+        return [ua.strip() for ua in self.scraping_user_agents.split(",")]
 
     class Config:
         env_file = ".env"
