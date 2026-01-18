@@ -1,5 +1,3 @@
-import React from 'react';
-
 function MatchCardSkeleton() {
   return (
     <div className="card mb-3 shadow-sm">

@@ -1,7 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import ValueBadge from '../ValueBadge';
-import React from 'react';
 
 describe('ValueBadge', () => {
   it('renders badge for high EV (>10%)', () => {

@@ -50,7 +50,9 @@ black==26.1.0
 # Database
 alembic==1.18.1
 asyncpg==0.31.0
+psycopg2-binary==2.9.10
 sqlalchemy[asyncio]==2.0.45
+aiosqlite==0.20.0
 
 # Monitoring
 sentry-sdk[fastapi]==2.49.0

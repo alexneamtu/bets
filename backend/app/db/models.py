@@ -1,14 +1,19 @@
 from datetime import datetime
 from typing import Optional
 
+import sqlalchemy as sa
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.ext.asyncio import AsyncAttrs
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -72,4 +77,49 @@ class Match(Base):
         CheckConstraint("home_team_id != away_team_id", name="different_teams"),
         Index("idx_matches_kickoff", "kickoff"),
         Index("idx_matches_status", "status"),
+    )
+
+
+class ScrapedOdds(Base):
+    __tablename__ = "scraped_odds"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[Optional[int]] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"))
+    bookmaker: Mapped[str] = mapped_column(String(50), server_default="superbet")
+    home_win_odds: Mapped[float] = mapped_column(Numeric(5, 2))
+    draw_odds: Mapped[float] = mapped_column(Numeric(5, 2))
+    away_win_odds: Mapped[float] = mapped_column(Numeric(5, 2))
+    # Uses server_default for consistent timezone handling and audit trail
+    scraped_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    is_latest: Mapped[bool] = mapped_column(Boolean, server_default=sa.text("true"))
+
+    match: Mapped[Optional["Match"]] = relationship()
+
+    __table_args__ = (
+        CheckConstraint("home_win_odds > 1.0", name="chk_home_odds"),
+        CheckConstraint("draw_odds > 1.0", name="chk_draw_odds"),
+        CheckConstraint("away_win_odds > 1.0", name="chk_away_odds"),
+        Index("idx_scraped_odds_match", "match_id", "scraped_at", postgresql_using="btree"),
+        Index(
+            "idx_scraped_odds_latest", "match_id", "is_latest", postgresql_where="is_latest = true"
+        ),
+        Index("idx_scraped_odds_bookmaker", "bookmaker"),
+    )
+
+
+class ScrapeJob(Base):
+    __tablename__ = "scrape_jobs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    status: Mapped[str] = mapped_column(String(20))  # pending, success, failed
+    started_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    matches_found: Mapped[int] = mapped_column(Integer, server_default="0")
+    error_message: Mapped[Optional[str]] = mapped_column(Text)
+    user_agent: Mapped[Optional[str]] = mapped_column(Text)
+
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'success', 'failed')", name="chk_status"),
+        Index("idx_scrape_jobs_status", "status"),
+        Index("idx_scrape_jobs_started_at", "started_at"),
     )
