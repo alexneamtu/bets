@@ -11,12 +11,14 @@ from app.scrapers.exceptions import (
     ScrapingParseException,
     ScrapingTimeoutException,
 )
+from app.scrapers.superbet_scraper import SuperbetScraper
 
 __all__ = [
     "ScrapingBlockedException",
     "ScrapingException",
     "ScrapingParseException",
     "ScrapingTimeoutException",
+    "SuperbetScraper",
     "configure_page_stealth",
     "create_stealth_context",
     "get_browser_launch_options",
