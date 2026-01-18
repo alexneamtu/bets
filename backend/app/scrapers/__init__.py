@@ -1,15 +1,23 @@
 """Web scraping module"""
 
+from app.scrapers.browser_config import (
+    configure_page_stealth,
+    create_stealth_context,
+    get_browser_launch_options,
+)
 from app.scrapers.exceptions import (
-    ScrapingException,
     ScrapingBlockedException,
-    ScrapingTimeoutException,
+    ScrapingException,
     ScrapingParseException,
+    ScrapingTimeoutException,
 )
 
 __all__ = [
-    "ScrapingException",
     "ScrapingBlockedException",
-    "ScrapingTimeoutException",
+    "ScrapingException",
     "ScrapingParseException",
+    "ScrapingTimeoutException",
+    "configure_page_stealth",
+    "create_stealth_context",
+    "get_browser_launch_options",
 ]
