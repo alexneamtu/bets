@@ -61,4 +61,4 @@ frontend/coverage/
 # Reference repositories (cloned for reference only)
 dixon-coles-ref/
 ev-scanner/
-odds-scraper/
+odds-scraper/.worktrees/

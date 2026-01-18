@@ -17,8 +17,7 @@ function MatchCardSkeleton() {
             </div>
           </div>
           <div className="col-md-3 text-end">
-            <button className="btn btn-secondary btn-sm disabled placeholder col-6">
-            </button>
+            <button className="btn btn-secondary btn-sm disabled placeholder col-6"></button>
           </div>
         </div>
       </div>
