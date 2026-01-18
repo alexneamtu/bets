@@ -7,7 +7,7 @@ import logging
 from typing import Any, Dict, Optional
 
 import pandas as pd
-from penaltyblog.models import DixonColesGoalModel
+from penaltyblog.models import DixonColesGoalModel  # type: ignore[import-untyped]
 
 from app.adapters.penaltyblog_adapter import predict_match as predict_match_poisson
 
