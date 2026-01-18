@@ -73,7 +73,7 @@ function Dashboard() {
           <div className="d-flex justify-content-between align-items-center mb-3">
             <h4>Available Matches ({matches.length})</h4>
             <small className="text-muted">
-              Click "Analyze" to see predictions and betting recommendations
+              Click &quot;Analyze&quot; to see predictions and betting recommendations
             </small>
           </div>
           {matches.map((match) => (
