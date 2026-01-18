@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
+import sqlalchemy as sa
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
@@ -90,7 +91,7 @@ class ScrapedOdds(Base):
     away_win_odds: Mapped[float] = mapped_column(Numeric(5, 2))
     # Uses server_default for consistent timezone handling and audit trail
     scraped_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
-    is_latest: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_latest: Mapped[bool] = mapped_column(Boolean, server_default=sa.text("true"))
 
     match: Mapped[Optional["Match"]] = relationship()
 
@@ -111,7 +112,7 @@ class ScrapeJob(Base):
     status: Mapped[str] = mapped_column(String(20))  # pending, success, failed
     started_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
-    matches_found: Mapped[int] = mapped_column(Integer, default=0)
+    matches_found: Mapped[int] = mapped_column(Integer, server_default="0")
     error_message: Mapped[Optional[str]] = mapped_column(Text)
     user_agent: Mapped[Optional[str]] = mapped_column(Text)
 
