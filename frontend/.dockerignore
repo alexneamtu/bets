@@ -1,0 +1,40 @@
+# Git
+.git
+.gitignore
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Testing
+coverage/
+.nyc_output/
+
+# TypeScript build info
+*.tsbuildinfo
+vite.config.d.ts
+
+# Docker
+Dockerfile
+.dockerignore
+
+# Documentation
+*.md
+
+# Misc
+.DS_Store
+*.log
