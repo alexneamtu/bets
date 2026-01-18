@@ -1,12 +1,16 @@
-import { useState } from 'react';
-import PropTypes from 'prop-types';
-import ValueBadge from './ValueBadge';
-import { analyzeMatch } from '../services/api';
+import { useState } from "react";
+import ValueBadge from "./ValueBadge";
+import { analyzeMatch } from "../services/api";
+import type { Match, AnalysisResult, RecommendationAdvice } from "../types";
 
-function MatchCard({ match }) {
-  const [analysis, setAnalysis] = useState(null);
+interface MatchCardProps {
+  match: Match;
+}
+
+function MatchCard({ match }: MatchCardProps) {
+  const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
   const [showAnalysis, setShowAnalysis] = useState(false);
 
   const handleAnalyze = async () => {
@@ -17,42 +21,41 @@ function MatchCard({ match }) {
       setAnalysis(result);
       setShowAnalysis(true);
     } catch (err) {
-      setError('Failed to analyze match. Please try again.');
+      setError("Failed to analyze match. Please try again.");
       console.error(err);
     } finally {
       setLoading(false);
     }
   };
 
-  const formatKickoff = (kickoffStr) => {
+  const formatKickoff = (kickoffStr: string): string => {
     try {
       const date = new Date(kickoffStr);
-      return date.toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
+      return date.toLocaleString("en-US", {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
       });
     } catch {
       return kickoffStr;
     }
   };
 
-  const getRecommendationClass = (advice) => {
-    const classes = {
-      'BET': 'text-success fw-bold',
-      'CONSIDER': 'text-warning fw-bold',
-      'SKIP': 'text-danger'
+  const getRecommendationClass = (advice: RecommendationAdvice): string => {
+    const classes: Record<RecommendationAdvice, string> = {
+      BET: "text-success fw-bold",
+      CONSIDER: "text-warning fw-bold",
+      SKIP: "text-danger",
     };
-    return classes[advice] || '';
+    return classes[advice] || "";
   };
 
-  // Add semantic labels for screen readers
-  const getRecommendationLabel = (advice) => {
-    const labels = {
-      'BET': 'Recommended: Place Bet',
-      'CONSIDER': 'Suggested: Consider Betting',
-      'SKIP': 'Not Recommended: Skip'
+  const getRecommendationLabel = (advice: RecommendationAdvice): string => {
+    const labels: Record<RecommendationAdvice, string> = {
+      BET: "Recommended: Place Bet",
+      CONSIDER: "Suggested: Consider Betting",
+      SKIP: "Not Recommended: Skip",
     };
     return labels[advice] || advice;
   };
@@ -60,7 +63,6 @@ function MatchCard({ match }) {
   return (
     <div className="card mb-3 shadow-sm">
       <div className="card-body">
-        {/* Add semantic HTML */}
         <article aria-label={`Match: ${match.home_team} vs ${match.away_team}`}>
           <header className="row align-items-center">
             <div className="col-md-5">
@@ -70,17 +72,17 @@ function MatchCard({ match }) {
               <small className="text-muted">
                 <time dateTime={match.kickoff}>
                   {formatKickoff(match.kickoff)}
-                </time> • {match.league}
+                </time>{" "}
+                • {match.league}
               </small>
             </div>
 
             <div className="col-md-4" aria-label="Match odds">
-              {/* Add aria-labels for accessibility */}
               <div className="d-flex justify-content-around align-items-center">
                 <div className="text-center">
                   <small className="text-muted d-block">Home Win</small>
-                  <strong aria-label={`Home win odds: ${match.odds['1']}`}>
-                    {match.odds['1'].toFixed(2)}
+                  <strong aria-label={`Home win odds: ${match.odds["1"]}`}>
+                    {match.odds["1"].toFixed(2)}
                   </strong>
                 </div>
                 <div className="text-center">
@@ -91,8 +93,8 @@ function MatchCard({ match }) {
                 </div>
                 <div className="text-center">
                   <small className="text-muted d-block">Away Win</small>
-                  <strong aria-label={`Away win odds: ${match.odds['2']}`}>
-                    {match.odds['2'].toFixed(2)}
+                  <strong aria-label={`Away win odds: ${match.odds["2"]}`}>
+                    {match.odds["2"].toFixed(2)}
                   </strong>
                 </div>
               </div>
@@ -116,7 +118,7 @@ function MatchCard({ match }) {
                     Analyzing...
                   </>
                 ) : (
-                  'Analyze'
+                  "Analyze"
                 )}
               </button>
             </div>
@@ -146,9 +148,17 @@ function MatchCard({ match }) {
                     <strong>{analysis.prediction.expected_score}</strong>
                   </p>
                   <small className="text-muted">
-                    Probabilities: {(analysis.prediction.probabilities.home_win * 100).toFixed(1)}% Home /{' '}
-                    {(analysis.prediction.probabilities.draw * 100).toFixed(1)}% Draw /{' '}
-                    {(analysis.prediction.probabilities.away_win * 100).toFixed(1)}% Away
+                    Probabilities:{" "}
+                    {(analysis.prediction.probabilities.home_win * 100).toFixed(
+                      1,
+                    )}
+                    % Home /{" "}
+                    {(analysis.prediction.probabilities.draw * 100).toFixed(1)}%
+                    Draw /{" "}
+                    {(analysis.prediction.probabilities.away_win * 100).toFixed(
+                      1,
+                    )}
+                    % Away
                   </small>
                 </div>
 
@@ -156,24 +166,32 @@ function MatchCard({ match }) {
                   <h6 className="mb-2">Recommendation</h6>
                   <p
                     className={`mb-2 ${getRecommendationClass(analysis.recommendation.advice)}`}
-                    aria-label={getRecommendationLabel(analysis.recommendation.advice)}
+                    aria-label={getRecommendationLabel(
+                      analysis.recommendation.advice,
+                    )}
                   >
-                    {/* Add icon for visual + text for screen readers */}
-                    {analysis.recommendation.advice === 'BET' && (
-                      <span className="me-2" aria-hidden="true">✓</span>
+                    {analysis.recommendation.advice === "BET" && (
+                      <span className="me-2" aria-hidden="true">
+                        ✓
+                      </span>
                     )}
-                    {analysis.recommendation.advice === 'SKIP' && (
-                      <span className="me-2" aria-hidden="true">✗</span>
+                    {analysis.recommendation.advice === "SKIP" && (
+                      <span className="me-2" aria-hidden="true">
+                        ✗
+                      </span>
                     )}
-                    {analysis.recommendation.advice} {analysis.recommendation.outcome}
+                    {analysis.recommendation.advice}{" "}
+                    {analysis.recommendation.outcome}
                   </p>
                   {analysis.recommendation.ev > 0 && (
                     <div>
                       <small className="text-muted d-block">
-                        Edge: {analysis.recommendation.edge_percentage.toFixed(2)}%
+                        Edge:{" "}
+                        {analysis.recommendation.edge_percentage.toFixed(2)}%
                       </small>
                       <small className="text-muted d-block">
-                        Suggested bet: ${analysis.recommendation.recommended_bet.toFixed(2)}
+                        Suggested bet: $
+                        {analysis.recommendation.recommended_bet.toFixed(2)}
                       </small>
                       <small className="text-muted d-block">
                         Confidence: {analysis.recommendation.confidence}
@@ -189,20 +207,5 @@ function MatchCard({ match }) {
     </div>
   );
 }
-
-MatchCard.propTypes = {
-  match: PropTypes.shape({
-    id: PropTypes.number.isRequired,
-    home_team: PropTypes.string.isRequired,
-    away_team: PropTypes.string.isRequired,
-    odds: PropTypes.shape({
-      '1': PropTypes.number.isRequired,
-      X: PropTypes.number.isRequired,
-      '2': PropTypes.number.isRequired,
-    }).isRequired,
-    kickoff: PropTypes.string.isRequired,
-    league: PropTypes.string,
-  }).isRequired,
-};
 
 export default MatchCard;
