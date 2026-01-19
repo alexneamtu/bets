@@ -214,8 +214,12 @@ class ValueBetsResponse(BaseModel):
 class TennisOdds(BaseModel):
     """Betting odds for tennis head-to-head market"""
 
-    player1_win: float = Field(..., alias="1", description="Odds for player 1 win", gt=1.0, lt=100.0)
-    player2_win: float = Field(..., alias="2", description="Odds for player 2 win", gt=1.0, lt=100.0)
+    player1_win: float = Field(
+        ..., alias="1", description="Odds for player 1 win", gt=1.0, lt=100.0
+    )
+    player2_win: float = Field(
+        ..., alias="2", description="Odds for player 2 win", gt=1.0, lt=100.0
+    )
 
     model_config = ConfigDict(
         populate_by_name=True,
