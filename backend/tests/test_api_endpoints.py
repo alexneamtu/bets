@@ -50,3 +50,19 @@ class TestAPIEndpoints:
         # Should validate input (currently 404 or 422 depending on Pydantic config and implementation)
         # 422 for path param validation failure, 404 if it passes param validation but not found logic
         assert response.status_code in [404, 422]
+
+
+class TestResearchEndpoint:
+    def test_get_match_research(self):
+        response = client.get("/api/matches/1/research")
+        assert response.status_code == 200
+        data = response.json()
+        assert "match_id" in data
+        assert "news_items" in data
+        assert "tipster_predictions" in data
+        assert "consensus" in data
+        assert "key_factors" in data
+
+    def test_get_match_research_invalid_id(self):
+        response = client.get("/api/matches/999/research")
+        assert response.status_code == 404

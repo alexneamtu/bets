@@ -18,6 +18,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
 from app.adapters.ev_calculator_adapter import calculate_ev_and_kelly
+from app.adapters.news_sentiment_adapter import fetch_match_research
 from app.adapters.odds_harvester_adapter import get_matches
 from app.adapters.penaltyblog_adapter import predict_match
 from app.auth import get_current_user
@@ -28,6 +29,7 @@ from app.models.match import (
     AnalysisResponse,
     Match,
     MatchesResponse,
+    MatchResearch,
     Prediction,
     Recommendation,
     Sentiment,
@@ -391,6 +393,36 @@ async def analyze_match(
         except Exception as e:
             logger.error(f"Error analyzing match {match_id}: {e}", exc_info=True)
             raise HTTPException(status_code=500, detail="Analysis failed. Please try again later.")
+
+
+@app.get("/api/matches/{match_id}/research", response_model=MatchResearch)
+@limiter.limit("20/minute")
+async def get_match_research(
+    request: Request,
+    match_id: int = Path(..., ge=1, description="Match ID"),
+    _user: Dict[str, Any] = Depends(get_current_user),
+) -> MatchResearch:
+    """
+    Get research data for a match including news and tipster predictions.
+
+    Returns cached data if available (30 min TTL).
+    """
+    try:
+        match = await get_match_by_id(match_id)
+
+        research = await fetch_match_research(
+            match_id=match_id,
+            home_team=match.home_team,
+            away_team=match.away_team,
+        )
+
+        return research
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error fetching research for match {match_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to fetch match research")
 
 
 if __name__ == "__main__":
