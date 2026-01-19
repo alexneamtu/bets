@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any, Dict, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -107,3 +108,36 @@ class AnalysisResponse(BaseModel):
     prediction: Prediction
     sentiment: Sentiment
     recommendation: Recommendation
+
+
+class NewsItem(BaseModel):
+    """News item about a team or match"""
+
+    headline: str = Field(..., min_length=1, max_length=500)
+    source: str = Field(..., min_length=1, max_length=100)
+    url: str = Field(..., min_length=1)
+    sentiment: str = Field(default="neutral")  # negative, neutral, positive
+    category: str = Field(..., min_length=1)  # injury, lineup, form, suspension, general
+
+
+class TipsterPrediction(BaseModel):
+    """Betting tip from a tipster or community"""
+
+    source: str = Field(..., min_length=1, max_length=100)
+    prediction: str = Field(..., min_length=1, max_length=100)
+    confidence: str = Field(default="medium")  # low, medium, high
+    reasoning: str = Field(default="")
+
+
+class MatchResearch(BaseModel):
+    """Research data for a match including news and tips"""
+
+    match_id: int = Field(..., gt=0)
+    home_team: str
+    away_team: str
+    news_items: list[NewsItem] = Field(default_factory=list)
+    tipster_predictions: list[TipsterPrediction] = Field(default_factory=list)
+    consensus: str = Field(default="No data available")
+    key_factors: list[str] = Field(default_factory=list)
+    fetched_at: datetime
+    cached: bool = False
