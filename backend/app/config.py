@@ -35,9 +35,24 @@ class Settings(BaseSettings):
     # Betting Parameters
     default_bankroll: float = 1000.0
     kelly_fraction: float = 0.25
-    min_edge_threshold: float = 5.0
+    min_edge_threshold: float = 0.10  # 10% edge threshold for value bets
     confidence_threshold_high: float = 0.10
     confidence_threshold_medium: float = 0.05
+
+    # Telegram
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+
+    # Scheduler
+    scheduler_timezone: str = "Europe/Bucharest"
+    daily_scrape_hour: int = 9
+    daily_scrape_minute: int = 0
+    results_check_hour: int = 0
+    results_check_minute: int = 0
+
+    # Value Betting
+    max_value_bets: int = 10
+    daily_budget_ron: float = 50.0
 
     # Mock Data
     use_mock_data: bool = True
