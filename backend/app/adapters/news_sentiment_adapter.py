@@ -241,9 +241,9 @@ Return ONLY valid JSON, no other text."""
             response_text = response_text.strip()
 
         else:  # anthropic
-            client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
+            anthropic_client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
 
-            message = client.messages.create(
+            message = anthropic_client.messages.create(
                 model="claude-3-5-haiku-20241022",
                 max_tokens=1024,
                 messages=[{"role": "user", "content": prompt}],
