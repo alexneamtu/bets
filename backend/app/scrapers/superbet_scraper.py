@@ -55,17 +55,29 @@ def retry_on_timeout(max_retries: int = 2, delay: float = 5.0) -> Callable[[F], 
 
 
 class SuperbetScraper:
-    """Scrapes 1X2 odds from Superbet.ro"""
+    """Scrapes 1X2 odds from Superbet.ro - all football matches"""
 
-    SUPERBET_URL = "https://www.superbet.ro/sport/fotbal/romania/liga-1"
+    # Main football page with all leagues
+    SUPERBET_URL = "https://www.superbet.ro/sport/fotbal"
+    LIGA1_URL = "https://www.superbet.ro/sport/fotbal/romania/liga-1"
     TIMEOUT_MS = settings.scraping_timeout * 1000
 
-    async def scrape_liga1_matches(self) -> list[dict[str, Any]]:
-        """Scrape Liga 1 matches with 1X2 odds"""
+    async def scrape_all_football(self) -> list[dict[str, Any]]:
+        """Scrape all football matches with 1X2 odds"""
         async with async_playwright() as p:
             browser = await self._launch_browser(p)
             try:
-                matches = await self._scrape_with_browser(browser)
+                matches = await self._scrape_with_browser(browser, self.SUPERBET_URL)
+                return matches
+            finally:
+                await browser.close()
+
+    async def scrape_liga1_matches(self) -> list[dict[str, Any]]:
+        """Scrape Liga 1 matches only (backward compatibility)"""
+        async with async_playwright() as p:
+            browser = await self._launch_browser(p)
+            try:
+                matches = await self._scrape_with_browser(browser, self.LIGA1_URL)
                 return matches
             finally:
                 await browser.close()
@@ -75,24 +87,28 @@ class SuperbetScraper:
         options = get_browser_launch_options()
         return await playwright.chromium.launch(**options)
 
-    async def _scrape_with_browser(self, browser: Browser) -> list[dict[str, Any]]:
+    async def _scrape_with_browser(
+        self, browser: Browser, url: str
+    ) -> list[dict[str, Any]]:
         """Scrape matches using browser instance"""
         context = await create_stealth_context(browser)
         page = await context.new_page()
         await configure_page_stealth(page)
         try:
-            matches = await self._navigate_and_scrape(page)
+            matches = await self._navigate_and_scrape(page, url)
             return matches
         finally:
             await page.close()
             await context.close()
 
     @retry_on_timeout(max_retries=settings.scraping_max_retries)
-    async def _navigate_and_scrape(self, page: Page) -> list[dict[str, Any]]:
+    async def _navigate_and_scrape(
+        self, page: Page, url: str
+    ) -> list[dict[str, Any]]:
         """Navigate to Superbet and scrape matches"""
         try:
             response = await page.goto(
-                self.SUPERBET_URL, wait_until="networkidle", timeout=self.TIMEOUT_MS
+                url, wait_until="networkidle", timeout=self.TIMEOUT_MS
             )
 
             if response is None or response.status != 200:
@@ -103,6 +119,9 @@ class SuperbetScraper:
             content = await page.content()
             if "captcha" in content.lower() or "blocked" in content.lower():
                 raise ScrapingBlockedException("Captcha or block page detected")
+
+            # Scroll to load more matches (lazy loading)
+            await self._scroll_to_load_all(page)
 
             try:
                 await page.wait_for_selector(".match-row", timeout=10000, state="visible")
@@ -115,10 +134,15 @@ class SuperbetScraper:
                 return []
 
             matches = []
+
             for row in match_rows:
                 try:
                     row_html = await row.inner_html()
-                    match_data = self._parse_match_row(f"<div class='match-row'>{row_html}</div>")
+                    match_data = self._parse_match_row(
+                        f"<div class='match-row'>{row_html}</div>"
+                    )
+                    # Try to get league from context
+                    match_data["league"] = await self._get_league_for_row(row, page)
                     matches.append(match_data)
                 except ScrapingParseException as e:
                     logger.warning(f"Skipping invalid match row: {e}")
@@ -137,6 +161,38 @@ class SuperbetScraper:
                 raise
             logger.error(f"Unexpected scraping error: {e}")
             raise ScrapingParseException(f"Scraping failed: {e}")
+
+    async def _scroll_to_load_all(self, page: Page) -> None:
+        """Scroll page to trigger lazy loading of all matches"""
+        for _ in range(5):  # Scroll 5 times
+            await page.evaluate("window.scrollBy(0, 1000)")
+            await asyncio.sleep(0.5)
+        # Scroll back to top
+        await page.evaluate("window.scrollTo(0, 0)")
+        await asyncio.sleep(0.5)
+
+    async def _get_league_for_row(self, row: Any, page: Page) -> str:
+        """Try to extract league name for a match row"""
+        try:
+            # Look for league header above the match row
+            league_elem = await row.evaluate(
+                """(el) => {
+                    let prev = el.previousElementSibling;
+                    while (prev) {
+                        if (prev.classList.contains('league-header') ||
+                            prev.classList.contains('competition-name')) {
+                            return prev.textContent;
+                        }
+                        prev = prev.previousElementSibling;
+                    }
+                    return null;
+                }"""
+            )
+            if league_elem:
+                return str(league_elem).strip()
+        except Exception:
+            pass
+        return "Unknown"
 
     def _parse_match_row(self, row_html: str) -> dict[str, Any]:
         """Parse a single match row from HTML"""
@@ -162,7 +218,6 @@ class SuperbetScraper:
             if not all([home_odd_elem, draw_odd_elem, away_odd_elem]):
                 raise ScrapingParseException("Odds elements not found")
 
-            # Type assertions after the all() check guarantees these are not None
             assert home_odd_elem is not None
             assert draw_odd_elem is not None
             assert away_odd_elem is not None
@@ -182,6 +237,7 @@ class SuperbetScraper:
                 "draw_odds": draw_odds,
                 "away_win_odds": away_odds,
                 "kickoff": kickoff,
+                "league": "Unknown",  # Will be set by caller
             }
 
         except (ValueError, AttributeError) as e:
