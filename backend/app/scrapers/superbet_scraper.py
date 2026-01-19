@@ -52,11 +52,12 @@ def retry_on_timeout(max_retries: int = 2, delay: float = 5.0) -> Callable[[F], 
 
 
 class SuperbetScraper:
-    """Scrapes 1X2 odds from Superbet.ro - all football matches"""
+    """Scrapes odds from Superbet.ro - football and tennis matches"""
 
-    # Updated URL for current site structure
+    # Updated URLs for current site structure
     SUPERBET_URL = "https://superbet.ro/pariuri-sportive/fotbal/astazi"
     LIGA1_URL = "https://superbet.ro/pariuri-sportive/fotbal/romania/superliga/toate"
+    TENNIS_URL = "https://superbet.ro/pariuri-sportive/tenis/astazi"
     TIMEOUT_MS = settings.scraping_timeout * 1000
 
     # CSS Selectors for current Superbet site (2026)
@@ -89,6 +90,168 @@ class SuperbetScraper:
                 return matches
             finally:
                 await browser.close()
+
+    async def scrape_all_tennis(self) -> list[dict[str, Any]]:
+        """Scrape all tennis matches with head-to-head odds"""
+        async with async_playwright() as p:
+            browser = await self._launch_browser(p)
+            try:
+                matches = await self._scrape_tennis_with_browser(browser, self.TENNIS_URL)
+                return matches
+            finally:
+                await browser.close()
+
+    async def _scrape_tennis_with_browser(self, browser: Browser, url: str) -> list[dict[str, Any]]:
+        """Scrape tennis matches using browser instance"""
+        context = await browser.new_context(
+            viewport={"width": 1920, "height": 1080},
+            locale="ro-RO",
+            timezone_id="Europe/Bucharest",
+        )
+        page = await context.new_page()
+        try:
+            matches = await self._navigate_and_scrape_tennis(page, url)
+            return matches
+        finally:
+            await page.close()
+            await context.close()
+
+    @retry_on_timeout(max_retries=settings.scraping_max_retries)
+    async def _navigate_and_scrape_tennis(self, page: Page, url: str) -> list[dict[str, Any]]:
+        """Navigate to Superbet tennis and scrape matches"""
+        try:
+            response = await page.goto(url, wait_until="domcontentloaded", timeout=self.TIMEOUT_MS)
+
+            if response is None or response.status != 200:
+                raise ScrapingBlockedException(
+                    f"Failed to load page: status={response.status if response else 'None'}"
+                )
+
+            content = await page.content()
+            if "captcha" in content.lower() or "blocked" in content.lower():
+                raise ScrapingBlockedException("Captcha or block page detected")
+
+            try:
+                await page.wait_for_selector(
+                    self.SELECTORS["event_row"], timeout=15000, state="visible"
+                )
+            except Exception:
+                logger.warning("No tennis event rows found on page")
+                return []
+
+            matches = await self._scroll_and_collect_tennis_matches(page)
+            logger.info(f"Successfully scraped {len(matches)} tennis matches")
+            return matches
+
+        except TimeoutError as e:
+            raise ScrapingTimeoutException(f"Navigation timed out: {e}")
+        except Exception as e:
+            if isinstance(
+                e,
+                (ScrapingBlockedException, ScrapingParseException, ScrapingTimeoutException),
+            ):
+                raise
+            logger.error(f"Unexpected tennis scraping error: {e}")
+            raise ScrapingParseException(f"Tennis scraping failed: {e}")
+
+    async def _scroll_and_collect_tennis_matches(self, page: Page) -> list[dict[str, Any]]:
+        """Scroll through page and collect tennis matches from virtual scroller"""
+        await asyncio.sleep(3)
+
+        all_matches: dict[tuple[str, str], dict[str, Any]] = {}
+
+        # JavaScript to extract tennis matches (only 2 odds - player 1 and player 2)
+        extract_js = """
+            () => {
+                const matches = [];
+                const eventRows = document.querySelectorAll('.e2e-event-row');
+
+                eventRows.forEach((row) => {
+                    try {
+                        const team1Elem = row.querySelector('.e2e-event-team1-name');
+                        const team2Elem = row.querySelector('.e2e-event-team2-name');
+                        const timeElem = row.querySelector('.event-time');
+                        const oddButtons = row.querySelectorAll('.odd-offer__odd-button');
+
+                        // Tennis has only 2 odds (player 1 and player 2)
+                        if (!team1Elem || !team2Elem || oddButtons.length < 2) {
+                            return;
+                        }
+
+                        const player1 = team1Elem.textContent?.trim();
+                        const player2 = team2Elem.textContent?.trim();
+                        const timeText = timeElem?.textContent?.trim() || '';
+
+                        // Extract first 2 odds
+                        const odds = [];
+                        oddButtons.forEach((btn, i) => {
+                            if (i < 2) {
+                                const spans = btn.querySelectorAll('span');
+                                if (spans.length >= 2) {
+                                    odds.push(parseFloat(spans[1].textContent?.trim()) || 0);
+                                }
+                            }
+                        });
+
+                        if (odds.length < 2 || odds.some(o => o <= 1.0)) {
+                            return;
+                        }
+
+                        // Find tournament from section header
+                        let tournament = 'Unknown';
+                        let parent = row.parentElement;
+                        while (parent) {
+                            const header = parent.querySelector('.sds-section-title__left h2');
+                            if (header && header.textContent) {
+                                tournament = header.textContent.trim();
+                                break;
+                            }
+                            parent = parent.parentElement;
+                        }
+
+                        matches.push({
+                            player1: player1,
+                            player2: player2,
+                            player1_odds: odds[0],
+                            player2_odds: odds[1],
+                            kickoff: timeText,
+                            tournament: tournament,
+                            sport: 'tennis'
+                        });
+                    } catch (e) {
+                        // Skip this row
+                    }
+                });
+
+                return matches;
+            }
+        """
+
+        for i in range(40):
+            await page.evaluate(f"window.scrollTo(0, {i * 400})")
+            await asyncio.sleep(0.25)
+
+            visible_matches = await page.evaluate(extract_js)
+
+            for match in visible_matches:
+                key = (match["player1"], match["player2"])
+                if key not in all_matches:
+                    try:
+                        self._validate_tennis_odds(match["player1_odds"], match["player2_odds"])
+                        match["kickoff"] = self._parse_kickoff_time(match["kickoff"])
+                        all_matches[key] = match
+                    except (ScrapingParseException, ValueError) as e:
+                        logger.debug(f"Skipping invalid tennis match: {e}")
+                        continue
+
+        return list(all_matches.values())
+
+    def _validate_tennis_odds(self, player1: float, player2: float) -> None:
+        """Validate tennis odds are reasonable"""
+        if player1 <= 1.0 or player2 <= 1.0:
+            raise ScrapingParseException(f"Invalid tennis odds: p1={player1}, p2={player2}")
+        if player1 > 100.0 or player2 > 100.0:
+            raise ScrapingParseException(f"Tennis odds too high: p1={player1}, p2={player2}")
 
     async def _launch_browser(self, playwright: Playwright) -> Browser:
         """Launch browser with configuration"""

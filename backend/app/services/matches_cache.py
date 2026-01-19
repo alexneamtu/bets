@@ -10,9 +10,10 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-# Cache file location
+# Cache file locations
 CACHE_DIR = Path(settings.data_dir if hasattr(settings, "data_dir") else "/tmp")
 CACHE_FILE = CACHE_DIR / "scraped_matches.json"
+TENNIS_CACHE_FILE = CACHE_DIR / "scraped_tennis.json"
 
 
 def save_matches_to_cache(matches: list[dict[str, Any]]) -> None:
@@ -44,9 +45,9 @@ def load_matches_from_cache() -> tuple[list[dict[str, Any]], dict[str, Any] | No
 
     try:
         with open(CACHE_FILE) as f:
-            cache_data = json.load(f)
+            cache_data: dict[str, Any] = json.load(f)
 
-        matches = cache_data.get("matches", [])
+        matches: list[dict[str, Any]] = cache_data.get("matches", [])
         scraped_at_str = cache_data.get("scraped_at")
 
         if scraped_at_str:
@@ -83,3 +84,66 @@ def clear_cache() -> None:
     if CACHE_FILE.exists():
         CACHE_FILE.unlink()
         logger.info("Cache cleared")
+
+
+# Tennis cache functions
+def save_tennis_to_cache(matches: list[dict[str, Any]]) -> None:
+    """Save scraped tennis matches to file cache."""
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+    cache_data = {
+        "scraped_at": datetime.now(timezone.utc).isoformat(),
+        "matches_count": len(matches),
+        "matches": matches,
+    }
+
+    with open(TENNIS_CACHE_FILE, "w") as f:
+        json.dump(cache_data, f, indent=2, default=str)
+
+    logger.info(f"Saved {len(matches)} tennis matches to cache at {TENNIS_CACHE_FILE}")
+
+
+def load_tennis_from_cache() -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    """
+    Load tennis matches from file cache.
+
+    Returns:
+        Tuple of (matches list, metadata dict or None if cache miss)
+    """
+    if not TENNIS_CACHE_FILE.exists():
+        logger.debug("No tennis cache file found")
+        return [], None
+
+    try:
+        with open(TENNIS_CACHE_FILE) as f:
+            cache_data: dict[str, Any] = json.load(f)
+
+        matches: list[dict[str, Any]] = cache_data.get("matches", [])
+        scraped_at_str = cache_data.get("scraped_at")
+
+        if scraped_at_str:
+            scraped_at = datetime.fromisoformat(scraped_at_str.replace("Z", "+00:00"))
+            age_minutes = (datetime.now(timezone.utc) - scraped_at).total_seconds() / 60
+        else:
+            age_minutes = 9999
+
+        cache_ttl_minutes = getattr(settings, "scraping_cache_ttl", 3600) // 60
+        is_fresh = age_minutes < cache_ttl_minutes
+
+        metadata = {
+            "data_source": "cached",
+            "scraped_at": scraped_at_str,
+            "freshness": "fresh" if is_fresh else "stale",
+            "minutes_old": int(age_minutes),
+            "matches_count": len(matches),
+        }
+
+        logger.info(
+            f"Loaded {len(matches)} tennis matches from cache "
+            f"(age: {int(age_minutes)} min, fresh: {is_fresh})"
+        )
+        return matches, metadata
+
+    except (json.JSONDecodeError, KeyError) as e:
+        logger.warning(f"Failed to load tennis cache: {e}")
+        return [], None
