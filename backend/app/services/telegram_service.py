@@ -186,13 +186,13 @@ class TelegramService:
             message += "\n" + "─" * 25 + "\n"
             message += "<b>ALL VALUE BETS</b>\n\n"
 
-            for i, bet in enumerate(unified_bets, 1):
-                kickoff_str = f" ({bet['kickoff']})" if bet["kickoff"] else ""
-                message += f"<b>{i}.</b> {bet['icon']} {bet['home']} vs {bet['away']}{kickoff_str}\n"
-                message += f"   {bet['bet_code']} @ {bet['odds']:.2f} | Edge: {bet['edge']:.0f}%\n"
+            for i, item in enumerate(unified_bets, 1):
+                kickoff_str = f" ({item['kickoff']})" if item["kickoff"] else ""
+                message += f"<b>{i}.</b> {item['icon']} {item['home']} vs {item['away']}{kickoff_str}\n"
+                message += f"   {item['bet_code']} @ {item['odds']:.2f} | Edge: {item['edge']:.0f}%\n"
 
-                if bet["news"]:
-                    summary = bet["news"][:80] + "..." if len(bet["news"]) > 80 else bet["news"]
+                if item["news"]:
+                    summary = item["news"][:80] + "..." if len(item["news"]) > 80 else item["news"]
                     message += f"   <i>{summary}</i>\n"
 
                 message += "\n"

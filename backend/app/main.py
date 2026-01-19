@@ -24,6 +24,7 @@ from app.adapters.odds_harvester_adapter import get_matches
 from app.adapters.penaltyblog_adapter import predict_match
 from app.auth import get_current_user
 from app.config import settings
+from app.db.session import get_session
 from app.jobs import schedule_daily_value_bets_job, schedule_results_checker_job
 from app.logging_config import setup_logging
 from app.middleware.validation import ValidationMiddleware
@@ -41,7 +42,7 @@ from app.models.match import (
     ValueBetResponse,
     ValueBetsResponse,
 )
-from app.services.matches_cache import load_tennis_from_cache
+from app.services.matches_cache import load_tennis_from_cache, restore_cache_from_db
 from app.services.scheduler_service import shutdown_scheduler, start_scheduler
 from app.services.tennis_value_service import find_tennis_value_bets
 from app.services.value_filter_service import calculate_potential_win, find_value_bets
@@ -70,6 +71,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Manage application startup and shutdown."""
     # Startup
     logger.info("Starting application...")
+
+    # Restore cached matches from database (survives deployments)
+    try:
+        async with get_session() as session:
+            restored = await restore_cache_from_db(session)
+            if restored["football"] or restored["tennis"]:
+                logger.info(f"Restored cache from database: {restored}")
+    except Exception as e:
+        logger.warning(f"Failed to restore cache from database (non-fatal): {e}")
 
     # Start scheduler and register jobs
     schedule_daily_value_bets_job()

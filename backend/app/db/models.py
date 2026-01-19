@@ -194,5 +194,33 @@ class RatingSnapshot(Base):
     __table_args__ = (Index("idx_rating_snapshots_competitor", "competitor_id", "recorded_at"),)
 
 
+class ScrapedMatchCache(Base):
+    """
+    Cached scraped match data for persistence across deployments.
+    Stores raw match data from scrapers (football and tennis).
+    """
+
+    __tablename__ = "scraped_match_cache"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sport: Mapped[str] = mapped_column(String(20))  # football, tennis
+    home_team: Mapped[str] = mapped_column(String(150))
+    away_team: Mapped[str] = mapped_column(String(150))
+    league: Mapped[str] = mapped_column(String(150))
+    kickoff: Mapped[datetime] = mapped_column(DateTime)
+    home_odds: Mapped[float] = mapped_column(Numeric(6, 2))
+    draw_odds: Mapped[Optional[float]] = mapped_column(Numeric(6, 2), nullable=True)
+    away_odds: Mapped[float] = mapped_column(Numeric(6, 2))
+    scraped_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    match_data: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # Full JSON for extra fields
+
+    __table_args__ = (
+        UniqueConstraint("sport", "home_team", "away_team", "kickoff", name="uq_match_cache"),
+        Index("idx_match_cache_sport", "sport"),
+        Index("idx_match_cache_kickoff", "kickoff"),
+        Index("idx_match_cache_scraped", "scraped_at"),
+    )
+
+
 # Alias for backwards compatibility
 Team = Competitor

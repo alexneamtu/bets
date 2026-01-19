@@ -6,9 +6,14 @@ from typing import Any
 
 from app.adapters.news_sentiment_adapter import fetch_match_research
 from app.config import settings
+from app.db.session import get_session
 from app.scrapers.superbet_scraper import SuperbetScraper
 from app.services.job_status_service import update_job_progress
-from app.services.matches_cache import save_matches_to_cache, save_tennis_to_cache
+from app.services.matches_cache import (
+    save_matches_to_cache,
+    save_tennis_to_cache,
+    sync_file_cache_to_db,
+)
 from app.services.scheduler_service import get_scheduler
 from app.services.team_ratings_service import update_team_ratings_from_history
 from app.services.telegram_service import get_telegram_service
@@ -51,13 +56,22 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
             return {"football_matches": 0, "tennis_matches": 0, "value_bets": 0}
 
         # 1.5 Save to cache for API access
-        update_progress(65, "Saving to cache...")
+        update_progress(62, "Saving to cache...")
         if matches:
             save_matches_to_cache(matches)
         if tennis_matches:
             save_tennis_to_cache(tennis_matches)
 
-        # 1.6 Update team ratings from accumulated historical data
+        # 1.6 Sync to database for persistence across deployments
+        update_progress(65, "Syncing to database...")
+        try:
+            async with get_session() as session:
+                sync_result = await sync_file_cache_to_db(session)
+                logger.info(f"Synced to database: {sync_result}")
+        except Exception as e:
+            logger.warning(f"Failed to sync to database (non-fatal): {e}")
+
+        # 1.7 Update team ratings from accumulated historical data
         update_progress(70, "Updating team ratings...")
         teams_updated = update_team_ratings_from_history()
         logger.info(f"Updated ratings for {teams_updated} teams from historical data")
