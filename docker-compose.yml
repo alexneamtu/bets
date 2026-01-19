@@ -1,4 +1,21 @@
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_USER=${DB_USER:-bets_user}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-bets_pass}
+      - POSTGRES_DB=${DB_NAME:-bets_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-bets_user} -d ${DB_NAME:-bets_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+    restart: unless-stopped
+
   backend:
     build:
       context: ./backend
@@ -6,7 +23,21 @@ services:
     environment:
       - ENV=${ENV:-production}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost,https://localhost}
-      - USE_MOCK_DATA=${USE_MOCK_DATA:-true}
+      - USE_MOCK_DATA=${USE_MOCK_DATA:-false}
+      - DB_USER=${DB_USER:-bets_user}
+      - DB_PASSWORD=${DB_PASSWORD:-bets_pass}
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=${DB_NAME:-bets_db}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      - SCHEDULER_TIMEZONE=${SCHEDULER_TIMEZONE:-Europe/Bucharest}
+      - MIN_EDGE_THRESHOLD=${MIN_EDGE_THRESHOLD:-0.10}
+      - MAX_VALUE_BETS=${MAX_VALUE_BETS:-10}
+      - DAILY_BUDGET_RON=${DAILY_BUDGET_RON:-50.0}
+    depends_on:
+      db:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
@@ -29,6 +60,9 @@ services:
     networks:
       - app-network
     restart: unless-stopped
+
+volumes:
+  postgres_data:
 
 networks:
   app-network:
