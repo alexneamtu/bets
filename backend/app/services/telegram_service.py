@@ -45,7 +45,7 @@ def _generate_ticket_recommendation(value_bets: list[ValueBet]) -> str:
     ticket += "<i>Top 3 Accumulator (best win chance)</i>\n"
     ticket += "─" * 25 + "\n"
 
-    for i, bet in enumerate(top_picks, 1):
+    for bet in top_picks:
         # Determine bet type for Superbet format
         if bet.best_bet == "Home":
             bet_code = "1"
@@ -61,16 +61,29 @@ def _generate_ticket_recommendation(value_bets: list[ValueBet]) -> str:
     ticket += f"<b>Combined odds:</b> {combined_odds:.2f}\n"
     ticket += f"<b>Stake:</b> {ticket_stake} RON → <b>Win: {potential_win:.0f} RON</b>\n"
 
-    # Add system bet suggestion if 5+ bets
+    # Add 2/5 system alternative if 5+ bets
     if len(sorted_bets) >= 5:
-        # Calculate 2/5 system (10 combinations)
+        top5 = sorted_bets[:5]
         num_combos = _calculate_combinations(5, 2)
         system_stake_per_combo = 5
         total_system_stake = system_stake_per_combo * num_combos
 
         ticket += "\n<b>📊 ALTERNATIVE: 2/5 System</b>\n"
         ticket += "<i>Win if ANY 2 of top 5 picks hit</i>\n"
-        ticket += f"Stake: {total_system_stake} RON ({num_combos} combos × {system_stake_per_combo} RON)\n"
+        ticket += "─" * 25 + "\n"
+
+        for bet in top5:
+            if bet.best_bet == "Home":
+                bet_code = "1"
+            elif bet.best_bet == "Away":
+                bet_code = "2"
+            else:
+                bet_code = "X"
+            ticket += f"  {bet.home_team} vs {bet.away_team}\n"
+            ticket += f"  ➤ <b>{bet_code}</b> @ {bet.odds:.2f} (edge: {bet.edge_percent:.0f}%)\n"
+
+        ticket += "─" * 25 + "\n"
+        ticket += f"<b>Stake:</b> {total_system_stake} RON ({num_combos} combos × {system_stake_per_combo} RON)\n"
 
     return ticket
 

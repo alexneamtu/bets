@@ -91,7 +91,7 @@ def get_browser_launch_options() -> dict[str, Any]:
         ],
     }
 
-    if settings.playwright_browsers_path:
-        options["executable_path"] = settings.playwright_browsers_path
+    # Note: PLAYWRIGHT_BROWSERS_PATH env var is used by Playwright to find browsers.
+    # Do NOT set executable_path here as it would override the env var behavior.
 
     return options

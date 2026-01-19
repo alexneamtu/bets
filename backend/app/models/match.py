@@ -38,6 +38,7 @@ class Match(BaseModel):
                 "odds": {"1": 2.10, "X": 3.40, "2": 3.20},
                 "kickoff": "2026-01-18T19:00:00Z",
                 "league": "Liga 1",
+                "sport": "football",
             }
         }
     )
@@ -48,6 +49,7 @@ class Match(BaseModel):
     odds: Odds
     kickoff: str
     league: Optional[str] = "Liga 1"
+    sport: str = Field(default="football", description="Sport type: football, tennis, etc.")
 
 
 class Probabilities(BaseModel):
@@ -161,6 +163,7 @@ class ValueBetResponse(BaseModel):
     implied_probability: float
     stake_ron: float
     potential_win_ron: float
+    sport: str = "football"
     news_summary: Optional[str] = None
     key_factors: Optional[list[str]] = None
 
@@ -268,6 +271,7 @@ class TennisValueBetResponse(BaseModel):
     implied_probability: float
     stake_ron: float
     potential_win_ron: float
+    sport: str = "tennis"
 
 
 class TennisValueBetsResponse(BaseModel):

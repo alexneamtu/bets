@@ -2,10 +2,12 @@
 
 import logging
 from datetime import date
+from typing import Any
 
 from app.adapters.news_sentiment_adapter import fetch_match_research
 from app.config import settings
 from app.scrapers.superbet_scraper import SuperbetScraper
+from app.services.job_status_service import update_job_progress
 from app.services.matches_cache import save_matches_to_cache, save_tennis_to_cache
 from app.services.scheduler_service import get_scheduler
 from app.services.team_ratings_service import update_team_ratings_from_history
@@ -17,56 +19,71 @@ logger = logging.getLogger(__name__)
 
 
 async def run_daily_value_bets_job() -> None:
-    """Run the daily value bets job."""
+    """Run the daily value bets job (no progress tracking)."""
+    await run_daily_value_bets_job_with_progress(None)
+
+
+async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str, Any]:
+    """Run the daily value bets job with progress tracking."""
     logger.info("Starting daily value bets job")
+
+    def update_progress(progress: int, message: str) -> None:
+        if job_id:
+            update_job_progress(job_id, progress, message)
 
     try:
         scraper = SuperbetScraper()
 
-        # 1. Scrape all football matches
+        # 1. Scrape all football matches (0-30%)
+        update_progress(5, "Scraping football matches...")
         matches = await scraper.scrape_all_football()
         logger.info(f"Scraped {len(matches)} football matches")
+        update_progress(30, f"Scraped {len(matches)} football matches")
 
-        # 1.1 Scrape tennis matches
+        # 1.1 Scrape tennis matches (30-60%)
+        update_progress(35, "Scraping tennis matches...")
         tennis_matches = await scraper.scrape_all_tennis()
         logger.info(f"Scraped {len(tennis_matches)} tennis matches")
+        update_progress(60, f"Scraped {len(tennis_matches)} tennis matches")
 
         if not matches and not tennis_matches:
             logger.warning("No matches scraped, skipping")
-            return
+            return {"football_matches": 0, "tennis_matches": 0, "value_bets": 0}
 
-        # 1.5 Save to cache for API access (merges with historical data)
+        # 1.5 Save to cache for API access
+        update_progress(65, "Saving to cache...")
         if matches:
             save_matches_to_cache(matches)
         if tennis_matches:
             save_tennis_to_cache(tennis_matches)
 
         # 1.6 Update team ratings from accumulated historical data
+        update_progress(70, "Updating team ratings...")
         teams_updated = update_team_ratings_from_history()
         logger.info(f"Updated ratings for {teams_updated} teams from historical data")
 
-        # 2. Find football value bets (now uses updated ratings)
+        # 2. Find football value bets (70-80%)
+        update_progress(75, "Finding football value bets...")
         value_bets = find_value_bets(matches) if matches else []
         logger.info(f"Found {len(value_bets)} football value bets")
 
         # 2.1 Find tennis value bets
+        update_progress(80, "Finding tennis value bets...")
         tennis_value_bets = find_tennis_value_bets(tennis_matches) if tennis_matches else []
         logger.info(f"Found {len(tennis_value_bets)} tennis value bets")
 
-        # 3. Enhance top bets with LLM news (only for value bets to save credits)
-        for bet in value_bets:
+        # 3. Enhance top bets with LLM news (80-95%)
+        update_progress(85, "Fetching match research...")
+        for idx, bet in enumerate(value_bets):
             try:
                 research = await fetch_match_research(
                     bet.match_id,
                     bet.home_team,
                     bet.away_team,
                 )
-                # Extract key factors for notification
                 if research.key_factors:
                     bet.key_factors = research.key_factors[:2]
-                # Create news summary from key factors
                 if research.news_items:
-                    # Summarize injuries/suspensions
                     negative_news = [
                         n.headline
                         for n in research.news_items
@@ -78,11 +95,18 @@ async def run_daily_value_bets_job() -> None:
                 logger.warning(
                     f"Failed to get research for {bet.home_team} vs {bet.away_team}: {e}"
                 )
+            # Update progress based on research fetching
+            if value_bets and len(value_bets) > 0:
+                research_progress = 85 + int((idx + 1) / len(value_bets) * 10)
+                update_progress(
+                    research_progress, f"Fetching research ({idx + 1}/{len(value_bets)})"
+                )
 
-        # 4. Get yesterday's summary (placeholder - implement with DB later)
-        yesterday_summary = None  # TODO: Get from recommendation repository
+        # 4. Get yesterday's summary
+        yesterday_summary = None
 
-        # 5. Send Telegram notification
+        # 5. Send Telegram notification (95-100%)
+        update_progress(95, "Sending Telegram notification...")
         telegram = get_telegram_service()
         await telegram.send_daily_value_bets(
             value_bets=value_bets,
@@ -91,10 +115,15 @@ async def run_daily_value_bets_job() -> None:
             tennis_value_bets=tennis_value_bets,
         )
 
-        # 6. Save recommendations to database (placeholder)
-        # TODO: Save to recommendation repository
-
         logger.info("Daily value bets job completed successfully")
+        update_progress(100, "Completed")
+
+        return {
+            "football_matches": len(matches),
+            "tennis_matches": len(tennis_matches),
+            "football_value_bets": len(value_bets),
+            "tennis_value_bets": len(tennis_value_bets),
+        }
 
     except Exception as e:
         logger.error(f"Daily value bets job failed: {e}")

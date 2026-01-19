@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchValueBets, fetchMatches, fetchTicketResults, triggerScraper } from "../services/api";
+import { fetchValueBets, fetchMatches, fetchTicketResults, triggerScraper, getJobStatus } from "../services/api";
 import ValueBetCard from "../components/ValueBetCard";
 import MatchCard from "../components/MatchCard";
 import type { ValueBet, Match, TicketRecommendation, TicketResult, TicketStats } from "../types";
@@ -74,6 +74,8 @@ function ValueBets() {
   const [ticketResults, setTicketResults] = useState<TicketResult[]>([]);
   const [ticketStats, setTicketStats] = useState<TicketStats | null>(null);
   const [scraping, setScraping] = useState(false);
+  const [scrapingProgress, setScrapingProgress] = useState(0);
+  const [scrapingMessage, setScrapingMessage] = useState("");
 
   useEffect(() => {
     loadData();
@@ -81,15 +83,54 @@ function ValueBets() {
 
   const handleRunScraper = async () => {
     setScraping(true);
+    setScrapingProgress(0);
+    setScrapingMessage("Starting...");
     setError(null);
+
     try {
-      await triggerScraper();
-      // Reload data after scraping
-      await loadData();
+      const response = await triggerScraper();
+
+      if (response.job_id) {
+        // Poll for job status
+        const pollInterval = setInterval(async () => {
+          try {
+            const status = await getJobStatus(response.job_id!);
+            setScrapingProgress(status.progress);
+            setScrapingMessage(status.message);
+
+            if (status.status === "completed") {
+              clearInterval(pollInterval);
+              // Reload data after scraping
+              await loadData();
+              setScraping(false);
+              setScrapingProgress(0);
+              setScrapingMessage("");
+            } else if (status.status === "failed") {
+              clearInterval(pollInterval);
+              setError(status.error || "Scraper failed");
+              setScraping(false);
+            }
+          } catch {
+            // Keep polling on network errors
+          }
+        }, 1000);
+
+        // Timeout after 3 minutes
+        setTimeout(() => {
+          clearInterval(pollInterval);
+          if (scraping) {
+            setScraping(false);
+            setError("Scraper timed out. Check logs for details.");
+          }
+        }, 180000);
+      } else {
+        // Synchronous mode fallback
+        await loadData();
+        setScraping(false);
+      }
     } catch (err) {
       setError("Failed to run scraper. Please try again.");
       console.error(err);
-    } finally {
       setScraping(false);
     }
   };
@@ -153,20 +194,37 @@ function ValueBets() {
             Top betting opportunities with positive expected value
           </p>
         </div>
-        <button
-          className="btn btn-outline-primary"
-          onClick={handleRunScraper}
-          disabled={scraping}
-        >
-          {scraping ? (
-            <>
-              <span className="spinner-border spinner-border-sm me-2" role="status" />
-              Scraping...
-            </>
-          ) : (
-            "Run Scraper"
+        <div className="d-flex flex-column align-items-end">
+          <button
+            className="btn btn-outline-primary"
+            onClick={handleRunScraper}
+            disabled={scraping}
+          >
+            {scraping ? (
+              <>
+                <span className="spinner-border spinner-border-sm me-2" role="status" />
+                {scrapingProgress}%
+              </>
+            ) : (
+              "Run Scraper"
+            )}
+          </button>
+          {scraping && (
+            <div className="mt-2" style={{ width: "200px" }}>
+              <div className="progress" style={{ height: "8px" }}>
+                <div
+                  className="progress-bar progress-bar-striped progress-bar-animated"
+                  role="progressbar"
+                  style={{ width: `${scrapingProgress}%` }}
+                  aria-valuenow={scrapingProgress}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                />
+              </div>
+              <small className="text-muted">{scrapingMessage}</small>
+            </div>
           )}
-        </button>
+        </div>
       </header>
 
       {/* Tabs */}

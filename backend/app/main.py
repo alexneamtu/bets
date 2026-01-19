@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Dict, cast
 
 import sentry_sdk
-from fastapi import Depends, FastAPI, HTTPException, Path, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.openapi.utils import get_openapi
@@ -35,12 +35,15 @@ from app.models.match import (
     Prediction,
     Recommendation,
     Sentiment,
+    TennisValueBetResponse,
     TicketRecommendation,
     TicketSelection,
     ValueBetResponse,
     ValueBetsResponse,
 )
+from app.services.matches_cache import load_tennis_from_cache
 from app.services.scheduler_service import shutdown_scheduler, start_scheduler
+from app.services.tennis_value_service import find_tennis_value_bets
 from app.services.value_filter_service import calculate_potential_win, find_value_bets
 
 # Setup structured logging
@@ -317,15 +320,25 @@ async def health_check() -> JSONResponse:
 @app.get("/api/matches", response_model=MatchesResponse)
 @limiter.limit("10/minute")
 async def get_all_matches(
-    request: Request, _user: Dict[str, Any] = Depends(get_current_user)
+    request: Request,
+    _user: Dict[str, Any] = Depends(get_current_user),
+    sport: str | None = Query(None, description="Filter by sport: football, tennis, or all"),
 ) -> MatchesResponse:
     """
     Fetch all available matches with odds from Superbet.ro
-    Falls back to mock data if scraping fails
+    Falls back to mock data if scraping fails.
+
+    Query params:
+    - sport: Filter by sport type (football, tennis, or all/none for both)
     """
     try:
         matches = await get_matches()
-        logger.info(f"Retrieved {len(matches)} matches")
+
+        # Filter by sport if specified
+        if sport and sport != "all":
+            matches = [m for m in matches if m.sport == sport]
+
+        logger.info(f"Retrieved {len(matches)} matches (sport filter: {sport or 'all'})")
         return MatchesResponse(matches=matches)
     except Exception as e:
         logger.error(f"Error fetching matches: {e}", exc_info=True)
@@ -533,16 +546,25 @@ def _generate_ticket_recommendations(
 @app.get("/api/matches/value", response_model=ValueBetsResponse, tags=["Matches"])
 @limiter.limit("10/minute")
 async def get_value_bets(
-    request: Request, _user: Dict[str, Any] = Depends(get_current_user)
+    request: Request,
+    _user: Dict[str, Any] = Depends(get_current_user),
+    sport: str | None = Query(None, description="Filter by sport: football, tennis, or all"),
 ) -> ValueBetsResponse:
-    """Get today's value bets (top 10 matches with edge >= 10%)."""
+    """Get today's value bets (top 10 matches with edge >= threshold).
+
+    Query params:
+    - sport: Filter by sport type (football, tennis, or all/none for both)
+    """
     try:
         # Get matches
         matches = await get_matches()
 
-        # Convert to dict format for value filter
+        # Filter football matches
+        football_matches = [m for m in matches if m.sport == "football"]
+
+        # Convert football matches to dict format for value filter
         matches_data = []
-        for m in matches:
+        for m in football_matches:
             matches_data.append(
                 {
                     "match_id": m.id,
@@ -556,43 +578,84 @@ async def get_value_bets(
                 }
             )
 
-        # Find value bets
-        value_bets = find_value_bets(matches_data)
+        # Find football value bets
+        football_value_bets = find_value_bets(matches_data) if matches_data else []
 
-        # Convert to response model
-        response_bets = [
-            ValueBetResponse(
-                match_id=bet.match_id,
-                home_team=bet.home_team,
-                away_team=bet.away_team,
-                league=bet.league,
-                kickoff=(
-                    bet.kickoff.isoformat()
-                    if hasattr(bet.kickoff, "isoformat")
-                    else str(bet.kickoff)
-                ),
-                home_odds=bet.home_odds,
-                draw_odds=bet.draw_odds,
-                away_odds=bet.away_odds,
-                best_bet=bet.best_bet,
-                odds=bet.odds,
-                edge_percent=bet.edge_percent,
-                model_probability=bet.model_probability,
-                implied_probability=bet.implied_probability,
-                stake_ron=bet.stake_ron,
-                potential_win_ron=calculate_potential_win(bet.stake_ron, bet.odds),
-                news_summary=bet.news_summary,
-                key_factors=bet.key_factors,
-            )
-            for bet in value_bets
-        ]
+        # Get tennis value bets from cache
+        tennis_cached, _ = load_tennis_from_cache()
+        tennis_value_bets: list[TennisValueBetResponse] = (
+            find_tennis_value_bets(tennis_cached) if tennis_cached else []
+        )
 
-        # Generate ticket recommendations
-        main_ticket, alt_ticket = _generate_ticket_recommendations(response_bets)
+        # Convert to response models
+        response_bets: list[ValueBetResponse] = []
+
+        # Add football bets if not filtered to tennis only
+        if not sport or sport in ("all", "football"):
+            for bet in football_value_bets:
+                response_bets.append(
+                    ValueBetResponse(
+                        match_id=bet.match_id,
+                        home_team=bet.home_team,
+                        away_team=bet.away_team,
+                        league=bet.league,
+                        kickoff=(
+                            bet.kickoff.isoformat()
+                            if hasattr(bet.kickoff, "isoformat")
+                            else str(bet.kickoff)
+                        ),
+                        home_odds=bet.home_odds,
+                        draw_odds=bet.draw_odds,
+                        away_odds=bet.away_odds,
+                        best_bet=bet.best_bet,
+                        odds=bet.odds,
+                        edge_percent=bet.edge_percent,
+                        model_probability=bet.model_probability,
+                        implied_probability=bet.implied_probability,
+                        stake_ron=bet.stake_ron,
+                        potential_win_ron=calculate_potential_win(bet.stake_ron, bet.odds),
+                        sport="football",
+                        news_summary=bet.news_summary,
+                        key_factors=bet.key_factors,
+                    )
+                )
+
+        # Add tennis bets if not filtered to football only
+        if not sport or sport in ("all", "tennis"):
+            for tennis_bet in tennis_value_bets:
+                response_bets.append(
+                    ValueBetResponse(
+                        match_id=tennis_bet.match_id,
+                        home_team=tennis_bet.player1,
+                        away_team=tennis_bet.player2,
+                        league=tennis_bet.tournament,
+                        kickoff=tennis_bet.kickoff,
+                        home_odds=tennis_bet.player1_odds,
+                        draw_odds=50.0,  # No draw in tennis
+                        away_odds=tennis_bet.player2_odds,
+                        best_bet="Home" if tennis_bet.best_bet == "Player 1" else "Away",
+                        odds=tennis_bet.odds,
+                        edge_percent=tennis_bet.edge_percent,
+                        model_probability=tennis_bet.model_probability,
+                        implied_probability=tennis_bet.implied_probability,
+                        stake_ron=tennis_bet.stake_ron,
+                        potential_win_ron=tennis_bet.potential_win_ron,
+                        sport="tennis",
+                    )
+                )
+
+        # Sort by edge percentage descending
+        response_bets.sort(key=lambda x: x.edge_percent, reverse=True)
+
+        # Only generate ticket recommendations for football bets
+        football_bets_only = [b for b in response_bets if b.sport == "football"]
+        main_ticket, alt_ticket = _generate_ticket_recommendations(football_bets_only)
+
+        total_analyzed = len(matches_data) + (len(tennis_cached) if tennis_cached else 0)
 
         return ValueBetsResponse(
             value_bets=response_bets,
-            total_matches_analyzed=len(matches_data),
+            total_matches_analyzed=total_analyzed,
             daily_budget_ron=settings.daily_budget_ron,
             min_edge_threshold=settings.min_edge_threshold * 100,
             recommended_ticket=main_ticket,
@@ -609,12 +672,52 @@ async def get_value_bets(
 @app.post("/api/jobs/value-bets/trigger", tags=["Jobs"])
 async def trigger_value_bets_job(
     _user: Dict[str, Any] = Depends(get_current_user),
-) -> Dict[str, str]:
-    """Manually trigger the daily value bets job."""
-    from app.jobs.daily_value_bets_job import run_daily_value_bets_job
+    async_mode: bool = Query(True, description="Run job asynchronously and return job ID"),
+) -> Dict[str, Any]:
+    """Manually trigger the daily value bets job.
 
-    await run_daily_value_bets_job()
-    return {"status": "completed"}
+    If async_mode=True (default), returns immediately with a job_id that can be polled.
+    If async_mode=False, blocks until completion.
+    """
+    from app.jobs.daily_value_bets_job import (
+        run_daily_value_bets_job,
+        run_daily_value_bets_job_with_progress,
+    )
+    from app.services.job_status_service import start_job
+
+    if async_mode:
+        # Start job in background and return job ID
+        async def job_wrapper(job_id: str) -> Dict[str, Any]:
+            return await run_daily_value_bets_job_with_progress(job_id)
+
+        job = start_job(job_wrapper)
+        return {"status": "started", "job_id": job.job_id}
+    else:
+        # Run synchronously (blocks until done)
+        await run_daily_value_bets_job()
+        return {"status": "completed"}
+
+
+@app.get("/api/jobs/{job_id}/status", tags=["Jobs"])
+async def get_job_status(
+    job_id: str,
+    _user: Dict[str, Any] = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Get the status of a background job."""
+    from app.services.job_status_service import get_job
+
+    job = get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+
+    return {
+        "job_id": job.job_id,
+        "status": job.status.value,
+        "progress": job.progress,
+        "message": job.message,
+        "result": job.result if job.status.value == "completed" else None,
+        "error": job.error,
+    }
 
 
 @app.post("/api/jobs/results-checker/trigger", tags=["Jobs"])
