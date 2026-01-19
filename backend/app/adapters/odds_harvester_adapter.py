@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, List, Optional, Set
 
 from app.config import settings
 from app.models.match import Match, Odds
-from app.services.matches_cache import load_matches_from_cache
+from app.services.matches_cache import load_matches_from_cache, load_tennis_from_cache
 
 if TYPE_CHECKING:
     from app.services.scraping_service import ScrapingService
@@ -177,16 +177,34 @@ async def get_matches() -> List[Match]:
             logger.error(f"ScrapingService failed: {e}")
 
     # Try file-based cache (populated by daily job)
+    all_matches: List[Match] = []
+
+    # Load football matches
     cached_matches, metadata = load_matches_from_cache()
     if cached_matches:
-        matches = _convert_scraping_response_to_matches(cached_matches)
-        if matches:
+        football_matches = _convert_scraping_response_to_matches(cached_matches)
+        if football_matches:
             logger.info(
-                f"Got {len(matches)} matches from file cache "
+                f"Got {len(football_matches)} football matches from file cache "
                 f"(freshness={metadata.get('freshness', 'unknown') if metadata else 'unknown'}, "
                 f"age={metadata.get('minutes_old', '?') if metadata else '?'} min)"
             )
-            return matches
+            all_matches.extend(football_matches)
+
+    # Load tennis matches
+    tennis_cached, tennis_metadata = load_tennis_from_cache()
+    if tennis_cached:
+        tennis_matches = _convert_scraping_response_to_matches(tennis_cached)
+        if tennis_matches:
+            logger.info(
+                f"Got {len(tennis_matches)} tennis matches from file cache "
+                f"(freshness={tennis_metadata.get('freshness', 'unknown') if tennis_metadata else 'unknown'}, "
+                f"age={tennis_metadata.get('minutes_old', '?') if tennis_metadata else '?'} min)"
+            )
+            all_matches.extend(tennis_matches)
+
+    if all_matches:
+        return all_matches
 
     # No cached data available - return empty list
     logger.warning("No cached data available. Run the daily job to scrape matches.")
