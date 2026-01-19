@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import ValueBadge from "./ValueBadge";
 import { analyzeMatch } from "../services/api";
@@ -8,6 +8,33 @@ interface MatchCardProps {
   match: Match;
 }
 
+// Cache analysis results in localStorage
+const ANALYSIS_CACHE_KEY = "match_analysis_cache";
+
+function getAnalysisFromCache(matchId: number): AnalysisResult | null {
+  try {
+    const cache = JSON.parse(localStorage.getItem(ANALYSIS_CACHE_KEY) || "{}");
+    const cached = cache[matchId];
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
+    }
+  } catch {
+    // Ignore cache errors
+  }
+  return null;
+}
+
+function saveAnalysisToCache(matchId: number, data: AnalysisResult): void {
+  try {
+    const cache = JSON.parse(localStorage.getItem(ANALYSIS_CACHE_KEY) || "{}");
+    // Cache for 1 hour
+    cache[matchId] = { data, expiresAt: Date.now() + 60 * 60 * 1000 };
+    localStorage.setItem(ANALYSIS_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // Ignore cache errors
+  }
+}
+
 function MatchCard({ match }: MatchCardProps) {
   const navigate = useNavigate();
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
@@ -15,14 +42,31 @@ function MatchCard({ match }: MatchCardProps) {
   const [error, setError] = useState<string | null>(null);
   const [showAnalysis, setShowAnalysis] = useState(false);
 
+  // Load cached analysis on mount
+  useEffect(() => {
+    const cached = getAnalysisFromCache(match.id);
+    if (cached) {
+      setAnalysis(cached);
+    }
+  }, [match.id]);
+
   const handleAnalyze = async (e: React.MouseEvent) => {
     e.stopPropagation();
+
+    // If already analyzed, just toggle visibility
+    if (analysis) {
+      setShowAnalysis(!showAnalysis);
+      return;
+    }
+
     setLoading(true);
     setError(null);
     try {
       const result = await analyzeMatch(match.id);
       setAnalysis(result);
       setShowAnalysis(true);
+      // Save to cache for future use
+      saveAnalysisToCache(match.id, result);
     } catch (err) {
       setError("Failed to analyze match. Please try again.");
       console.error(err);
@@ -112,8 +156,19 @@ function MatchCard({ match }: MatchCardProps) {
             </div>
 
             <div className="col-md-3 text-end">
+              {/* Show analysis preview if cached but not expanded */}
+              {analysis && !showAnalysis && (
+                <div className="mb-2">
+                  <span className={`badge ${analysis.recommendation.advice === "BET" ? "bg-success" : analysis.recommendation.advice === "CONSIDER" ? "bg-warning text-dark" : "bg-secondary"}`}>
+                    {analysis.recommendation.advice} {analysis.recommendation.outcome}
+                  </span>
+                  <small className="d-block text-muted">
+                    Edge: {analysis.recommendation.edge_percentage.toFixed(0)}%
+                  </small>
+                </div>
+              )}
               <button
-                className="btn btn-primary btn-sm"
+                className={`btn btn-sm ${analysis ? "btn-outline-primary" : "btn-primary"}`}
                 onClick={handleAnalyze}
                 disabled={loading}
                 aria-label={`Analyze match between ${match.home_team} and ${match.away_team}`}
@@ -128,6 +183,8 @@ function MatchCard({ match }: MatchCardProps) {
                     <span className="visually-hidden">Analyzing...</span>
                     Analyzing...
                   </>
+                ) : analysis ? (
+                  showAnalysis ? "Hide" : "Details"
                 ) : (
                   "Analyze"
                 )}
@@ -201,8 +258,8 @@ function MatchCard({ match }: MatchCardProps) {
                         {analysis.recommendation.edge_percentage.toFixed(2)}%
                       </small>
                       <small className="text-muted d-block">
-                        Suggested bet: $
-                        {analysis.recommendation.recommended_bet.toFixed(2)}
+                        Suggested bet:{" "}
+                        {analysis.recommendation.recommended_bet.toFixed(0)} RON
                       </small>
                       <small className="text-muted d-block">
                         Confidence: {analysis.recommendation.confidence}

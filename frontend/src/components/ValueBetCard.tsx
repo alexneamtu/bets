@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import type { ValueBet } from "../types";
 
 interface ValueBetCardProps {
@@ -5,6 +6,7 @@ interface ValueBetCardProps {
 }
 
 function ValueBetCard({ bet }: ValueBetCardProps) {
+  const navigate = useNavigate();
   const kickoffDate = new Date(bet.kickoff);
   const kickoffStr = kickoffDate.toLocaleTimeString("ro-RO", {
     hour: "2-digit",
@@ -24,8 +26,16 @@ function ValueBetCard({ bet }: ValueBetCardProps) {
     }
   };
 
+  const handleClick = () => {
+    navigate(`/match/${bet.match_id}`);
+  };
+
   return (
-    <div className="card mb-3 shadow-sm">
+    <div
+      className="card mb-3 shadow-sm"
+      style={{ cursor: "pointer" }}
+      onClick={handleClick}
+    >
       <div className="card-body">
         <div className="d-flex justify-content-between align-items-start mb-2">
           <span className="badge bg-light text-dark">{bet.league}</span>
