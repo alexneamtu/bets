@@ -8,6 +8,7 @@ from app.config import settings
 from app.scrapers.superbet_scraper import SuperbetScraper
 from app.services.matches_cache import save_matches_to_cache, save_tennis_to_cache
 from app.services.scheduler_service import get_scheduler
+from app.services.team_ratings_service import update_team_ratings_from_history
 from app.services.telegram_service import get_telegram_service
 from app.services.tennis_value_service import find_tennis_value_bets
 from app.services.value_filter_service import find_value_bets
@@ -34,13 +35,17 @@ async def run_daily_value_bets_job() -> None:
             logger.warning("No matches scraped, skipping")
             return
 
-        # 1.5 Save to cache for API access
+        # 1.5 Save to cache for API access (merges with historical data)
         if matches:
             save_matches_to_cache(matches)
         if tennis_matches:
             save_tennis_to_cache(tennis_matches)
 
-        # 2. Find football value bets
+        # 1.6 Update team ratings from accumulated historical data
+        teams_updated = update_team_ratings_from_history()
+        logger.info(f"Updated ratings for {teams_updated} teams from historical data")
+
+        # 2. Find football value bets (now uses updated ratings)
         value_bets = find_value_bets(matches) if matches else []
         logger.info(f"Found {len(value_bets)} football value bets")
 
