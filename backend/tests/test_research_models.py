@@ -1,9 +1,8 @@
 """Tests for research data models."""
 
-import pytest
 from datetime import datetime, timezone
 
-from app.models.match import NewsItem, TipsterPrediction, MatchResearch
+from app.models.match import MatchResearch, NewsItem, TipsterPrediction
 
 
 class TestNewsItem:

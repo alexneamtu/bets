@@ -1,15 +1,16 @@
 """Tests for news sentiment adapter."""
 
+from datetime import datetime
+
 import pytest
-from datetime import datetime, timezone
 
 from app.adapters.news_sentiment_adapter import (
-    fetch_match_research,
+    calculate_consensus,
     extract_category,
     extract_sentiment,
-    calculate_consensus,
+    fetch_match_research,
 )
-from app.models.match import NewsItem, TipsterPrediction
+from app.models.match import TipsterPrediction
 
 
 class TestExtractCategory:

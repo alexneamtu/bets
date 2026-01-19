@@ -7,7 +7,6 @@ Current implementation uses mock data. Interface ready for real search API integ
 import logging
 import random
 from datetime import datetime, timezone
-from typing import Optional
 
 from cachetools import TTLCache
 
@@ -19,14 +18,41 @@ logger = logging.getLogger(__name__)
 _research_cache: TTLCache[str, MatchResearch] = TTLCache(maxsize=100, ttl=1800)
 
 # Keywords for categorization
-INJURY_KEYWORDS = ["injured", "injury", "ruled out", "doubt", "sidelined", "hamstring", "knee", "out"]
+INJURY_KEYWORDS = [
+    "injured",
+    "injury",
+    "ruled out",
+    "doubt",
+    "sidelined",
+    "hamstring",
+    "knee",
+    "out",
+]
 LINEUP_KEYWORDS = ["starting xi", "lineup", "starting", "bench", "rotation", "rested"]
 FORM_KEYWORDS = ["winning streak", "unbeaten", "poor form", "lost last", "form", "streak"]
 SUSPENSION_KEYWORDS = ["suspended", "red card", "ban", "suspension"]
 
 # Keywords for sentiment
-NEGATIVE_KEYWORDS = ["injured", "out", "doubt", "suspended", "poor", "struggling", "missing", "ruled out"]
-POSITIVE_KEYWORDS = ["fit", "returns", "available", "confident", "strong", "streak", "back", "recovered"]
+NEGATIVE_KEYWORDS = [
+    "injured",
+    "out",
+    "doubt",
+    "suspended",
+    "poor",
+    "struggling",
+    "missing",
+    "ruled out",
+]
+POSITIVE_KEYWORDS = [
+    "fit",
+    "returns",
+    "available",
+    "confident",
+    "strong",
+    "streak",
+    "back",
+    "recovered",
+]
 
 
 def extract_category(text: str) -> str:
@@ -83,7 +109,9 @@ def calculate_consensus(tips: list[TipsterPrediction]) -> str:
     if len(max_predictions) == 1 and max_count > total / 2:
         return f"{max_predictions[0]} favored ({max_count}/{total} tipsters)"
     else:
-        summary = ", ".join(f"{c} {p}" for p, c in sorted(prediction_counts.items(), key=lambda x: -x[1]))
+        summary = ", ".join(
+            f"{c} {p}" for p, c in sorted(prediction_counts.items(), key=lambda x: -x[1])
+        )
         return f"Mixed opinions ({summary})"
 
 
@@ -145,12 +173,17 @@ def _generate_key_factors(home_team: str, away_team: str, news: list[NewsItem]) 
 
     for item in news:
         if item.category == "injury" and item.sentiment == "negative":
-            factors.append(f"{home_team if home_team.lower() in item.headline.lower() else away_team} has injury concerns")
+            factors.append(
+                f"{home_team if home_team.lower() in item.headline.lower() else away_team} has injury concerns"
+            )
         elif item.category == "form" and item.sentiment == "positive":
             factors.append(item.headline)
 
     if not factors:
-        factors = [f"Head-to-head record favors {home_team}", f"{away_team} unbeaten in last 3 away matches"]
+        factors = [
+            f"Head-to-head record favors {home_team}",
+            f"{away_team} unbeaten in last 3 away matches",
+        ]
 
     return factors[:4]
 
