@@ -1,14 +1,16 @@
 """News and sentiment research adapter.
 
 Provides match research data including news and tipster predictions.
-Uses Google Custom Search API for real data, falls back to mock if disabled.
+Uses Google Custom Search API for real data, enhanced with Claude LLM processing.
 """
 
+import json
 import logging
 import random
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
+import anthropic
 import httpx
 from cachetools import TTLCache
 
@@ -116,6 +118,109 @@ async def _google_search(query: str) -> list[dict]:
     except Exception as e:
         logger.error(f"Google Search unexpected error: {e}")
         return []
+
+
+async def _process_with_llm(
+    search_results: list[dict],
+    home_team: str,
+    away_team: str,
+    search_type: str,
+) -> dict:
+    """
+    Process search results with Claude LLM for intelligent extraction.
+
+    Args:
+        search_results: Raw Google search results
+        home_team: Home team name
+        away_team: Away team name
+        search_type: "news" or "tips"
+
+    Returns:
+        Structured data extracted by LLM
+    """
+    if not settings.llm_processing_enabled or not settings.anthropic_api_key:
+        logger.info("LLM processing disabled or no API key")
+        return {}
+
+    if not search_results:
+        return {}
+
+    # Format search results for the prompt
+    results_text = ""
+    for i, item in enumerate(search_results, 1):
+        results_text += f"\n{i}. Title: {item.get('title', '')}\n"
+        results_text += f"   URL: {item.get('link', '')}\n"
+        results_text += f"   Snippet: {item.get('snippet', '')}\n"
+
+    if search_type == "news":
+        prompt = f"""Analyze these search results about the football match {home_team} vs {away_team}.
+Extract relevant team news (injuries, suspensions, lineup info, form).
+
+Search results:
+{results_text}
+
+Return a JSON object with this structure:
+{{
+    "news_items": [
+        {{
+            "headline": "brief headline",
+            "source": "source name from URL",
+            "url": "full URL",
+            "sentiment": "negative" | "neutral" | "positive",
+            "category": "injury" | "suspension" | "lineup" | "form" | "general",
+            "details": "key details extracted"
+        }}
+    ],
+    "key_factors": ["factor 1", "factor 2"]
+}}
+
+Only include items relevant to the match. Return empty arrays if nothing relevant found.
+Return ONLY valid JSON, no other text."""
+    else:  # tips
+        prompt = f"""Analyze these search results about betting predictions for {home_team} vs {away_team}.
+Extract betting tips and predictions.
+
+Search results:
+{results_text}
+
+Return a JSON object with this structure:
+{{
+    "predictions": [
+        {{
+            "source": "source name",
+            "prediction": "Home Win" | "Draw" | "Away Win" | "Over 2.5" | "Under 2.5" | "BTTS",
+            "confidence": "low" | "medium" | "high",
+            "reasoning": "brief reasoning if available"
+        }}
+    ]
+}}
+
+Only include clear predictions. Return empty array if no clear predictions found.
+Return ONLY valid JSON, no other text."""
+
+    try:
+        client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
+
+        message = client.messages.create(
+            model="claude-3-5-haiku-20241022",
+            max_tokens=1024,
+            messages=[{"role": "user", "content": prompt}],
+        )
+
+        response_text = message.content[0].text.strip()
+
+        # Parse JSON response
+        return json.loads(response_text)
+
+    except json.JSONDecodeError as e:
+        logger.error(f"LLM returned invalid JSON: {e}")
+        return {}
+    except anthropic.APIError as e:
+        logger.error(f"Anthropic API error: {e}")
+        return {}
+    except Exception as e:
+        logger.error(f"LLM processing error: {e}")
+        return {}
 
 
 def extract_category(text: str) -> str:

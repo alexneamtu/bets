@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     google_search_cx: str = ""
     google_search_enabled: bool = True
 
+    # Anthropic API (for LLM-enhanced search processing)
+    anthropic_api_key: str = ""
+    llm_processing_enabled: bool = True
+
     # Scraping Configuration
     scraping_enabled: bool = True
     scraping_timeout: int = 30
