@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     use_mock_data: bool = True
     mock_match_count: int = 8
 
+    # Google Custom Search API
+    google_search_api_key: str = ""
+    google_search_cx: str = ""
+    google_search_enabled: bool = True
+
     # Scraping Configuration
     scraping_enabled: bool = True
     scraping_timeout: int = 30
