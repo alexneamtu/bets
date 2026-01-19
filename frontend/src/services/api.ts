@@ -83,4 +83,11 @@ export const fetchTicketResults = async (): Promise<TicketResultsResponse> => {
   return response.data;
 };
 
+export const triggerScraper = async (): Promise<{ status: string }> => {
+  const response = await api.post<{ status: string }>("/jobs/value-bets/trigger", {}, {
+    timeout: 120000, // 2 minute timeout for scraping
+  });
+  return response.data;
+};
+
 export default api;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchValueBets, fetchMatches, fetchTicketResults } from "../services/api";
+import { fetchValueBets, fetchMatches, fetchTicketResults, triggerScraper } from "../services/api";
 import ValueBetCard from "../components/ValueBetCard";
 import MatchCard from "../components/MatchCard";
 import type { ValueBet, Match, TicketRecommendation, TicketResult, TicketStats } from "../types";
@@ -73,10 +73,26 @@ function ValueBets() {
   const [alternativeTicket, setAlternativeTicket] = useState<TicketRecommendation | null>(null);
   const [ticketResults, setTicketResults] = useState<TicketResult[]>([]);
   const [ticketStats, setTicketStats] = useState<TicketStats | null>(null);
+  const [scraping, setScraping] = useState(false);
 
   useEffect(() => {
     loadData();
   }, []);
+
+  const handleRunScraper = async () => {
+    setScraping(true);
+    setError(null);
+    try {
+      await triggerScraper();
+      // Reload data after scraping
+      await loadData();
+    } catch (err) {
+      setError("Failed to run scraper. Please try again.");
+      console.error(err);
+    } finally {
+      setScraping(false);
+    }
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -130,11 +146,27 @@ function ValueBets() {
 
   return (
     <div className="container py-4">
-      <header className="mb-4">
-        <h1 className="display-5">Value Bets</h1>
-        <p className="lead text-muted">
-          Top betting opportunities with positive expected value
-        </p>
+      <header className="mb-4 d-flex justify-content-between align-items-start">
+        <div>
+          <h1 className="display-5">Value Bets</h1>
+          <p className="lead text-muted mb-0">
+            Top betting opportunities with positive expected value
+          </p>
+        </div>
+        <button
+          className="btn btn-outline-primary"
+          onClick={handleRunScraper}
+          disabled={scraping}
+        >
+          {scraping ? (
+            <>
+              <span className="spinner-border spinner-border-sm me-2" role="status" />
+              Scraping...
+            </>
+          ) : (
+            "Run Scraper"
+          )}
+        </button>
       </header>
 
       {/* Tabs */}
