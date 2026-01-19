@@ -216,12 +216,12 @@
     "defense": 0.9
   },
   "Hapoel Haifa": {
-    "attack": 1.181,
-    "defense": 1.255
+    "attack": 1.185,
+    "defense": 1.244
   },
   "Hapoel Ironi Kiryat Shmona": {
-    "attack": 1.347,
-    "defense": 1.0
+    "attack": 1.34,
+    "defense": 1.008
   },
   "Hapoel Kfar Saba": {
     "attack": 1.517,
@@ -260,12 +260,12 @@
     "defense": 1.333
   },
   "Jong PSV Eindhoven": {
-    "attack": 1.162,
-    "defense": 1.374
+    "attack": 1.159,
+    "defense": 1.379
   },
   "Jong Utrecht": {
-    "attack": 1.428,
-    "defense": 0.957
+    "attack": 1.431,
+    "defense": 0.951
   },
   "Kafr Qasim": {
     "attack": 1.095,
@@ -356,7 +356,7 @@
     "defense": 1.205
   },
   "Petrolul Ploiesti": {
-    "attack": 1.075,
+    "attack": 1.072,
     "defense": 1.333
   },
   "Polissya Zhytomyr": {
@@ -445,7 +445,7 @@
   },
   "Universitatea Craiova": {
     "attack": 1.331,
-    "defense": 0.852
+    "defense": 0.848
   },
   "Vanlose IF": {
     "attack": 1.448,
