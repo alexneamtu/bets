@@ -76,7 +76,7 @@ def _extract_source_name(url: str) -> str:
         return "Unknown"
 
 
-async def _google_search(query: str) -> list[dict]:
+async def _google_search(query: str) -> list[dict[str, str]]:
     """
     Perform Google Custom Search.
 
@@ -90,7 +90,7 @@ async def _google_search(query: str) -> list[dict]:
         logger.warning("Google Search API credentials not configured")
         return []
 
-    params = {
+    params: dict[str, str | int] = {
         "key": settings.google_search_api_key,
         "cx": settings.google_search_cx,
         "q": query,
@@ -106,7 +106,7 @@ async def _google_search(query: str) -> list[dict]:
                 return []
 
             response.raise_for_status()
-            data = response.json()
+            data: dict[str, list[dict[str, str]]] = response.json()
             return data.get("items", [])
 
     except httpx.TimeoutException:
@@ -121,11 +121,11 @@ async def _google_search(query: str) -> list[dict]:
 
 
 async def _process_with_llm(
-    search_results: list[dict],
+    search_results: list[dict[str, str]],
     home_team: str,
     away_team: str,
     search_type: str,
-) -> dict:
+) -> dict[str, list[dict[str, str]]]:
     """
     Process search results with Claude LLM for intelligent extraction.
 
@@ -207,10 +207,20 @@ Return ONLY valid JSON, no other text."""
             messages=[{"role": "user", "content": prompt}],
         )
 
-        response_text = message.content[0].text.strip()
+        # Extract text from response
+        response_text = ""
+        for block in message.content:
+            if hasattr(block, "text"):
+                response_text = block.text.strip()
+                break
+
+        if not response_text:
+            logger.warning("LLM returned empty response")
+            return {}
 
         # Parse JSON response
-        return json.loads(response_text)
+        result: dict[str, list[dict[str, str]]] = json.loads(response_text)
+        return result
 
     except json.JSONDecodeError as e:
         logger.error(f"LLM returned invalid JSON: {e}")
@@ -283,9 +293,7 @@ def calculate_consensus(tips: list[TipsterPrediction]) -> str:
         return f"Mixed opinions ({summary})"
 
 
-async def _search_news(
-    home_team: str, away_team: str
-) -> tuple[list[NewsItem], list[str]]:
+async def _search_news(home_team: str, away_team: str) -> tuple[list[NewsItem], list[str]]:
     """
     Search for team news using Google Custom Search + LLM processing.
 
@@ -320,7 +328,9 @@ async def _search_news(
                 logger.warning(f"Failed to parse LLM news item: {e}")
                 continue
 
-        key_factors = llm_data.get("key_factors", [])
+        # Extract key factors as strings
+        raw_factors = llm_data.get("key_factors", [])
+        key_factors: list[str] = [str(f) for f in raw_factors] if raw_factors else []
         if news_items:
             logger.info(f"LLM extracted {len(news_items)} news items")
             return news_items, key_factors
