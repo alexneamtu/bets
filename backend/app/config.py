@@ -48,8 +48,10 @@ class Settings(BaseSettings):
     google_search_cx: str = ""
     google_search_enabled: bool = True
 
-    # Anthropic API (for LLM-enhanced search processing)
-    anthropic_api_key: str = ""
+    # LLM API (for search processing)
+    deepseek_api_key: str = ""
+    anthropic_api_key: str = ""  # Keep as fallback option
+    llm_provider: str = "deepseek"  # "deepseek" or "anthropic"
     llm_processing_enabled: bool = True
 
     # Scraping Configuration

@@ -7,12 +7,14 @@ Uses Google Custom Search API for real data, enhanced with Claude LLM processing
 import json
 import logging
 import random
+import re
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 import anthropic
 import httpx
 from cachetools import TTLCache
+from openai import OpenAI
 
 from app.config import settings
 from app.models.match import MatchResearch, NewsItem, TipsterPrediction
@@ -63,6 +65,18 @@ POSITIVE_KEYWORDS = [
 GOOGLE_SEARCH_URL = "https://www.googleapis.com/customsearch/v1"
 SEARCH_TIMEOUT = 5.0  # seconds
 MAX_RESULTS = 5
+
+# Regex to strip markdown code blocks
+MARKDOWN_CODE_BLOCK_RE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```$", re.DOTALL)
+
+
+def _strip_markdown_code_block(text: str) -> str:
+    """Strip markdown code block wrapper if present."""
+    text = text.strip()
+    match = MARKDOWN_CODE_BLOCK_RE.match(text)
+    if match:
+        return match.group(1).strip()
+    return text
 
 
 def _extract_source_name(url: str) -> str:
@@ -127,7 +141,9 @@ async def _process_with_llm(
     search_type: str,
 ) -> dict[str, list[dict[str, str]]]:
     """
-    Process search results with Claude LLM for intelligent extraction.
+    Process search results with LLM for intelligent extraction.
+
+    Supports DeepSeek (default) or Anthropic Claude.
 
     Args:
         search_results: Raw Google search results
@@ -138,8 +154,17 @@ async def _process_with_llm(
     Returns:
         Structured data extracted by LLM
     """
-    if not settings.llm_processing_enabled or not settings.anthropic_api_key:
-        logger.info("LLM processing disabled or no API key")
+    if not settings.llm_processing_enabled:
+        logger.info("LLM processing disabled")
+        return {}
+
+    # Check for API key based on provider
+    provider = settings.llm_provider
+    if provider == "deepseek" and not settings.deepseek_api_key:
+        logger.info("DeepSeek API key not configured")
+        return {}
+    elif provider == "anthropic" and not settings.anthropic_api_key:
+        logger.info("Anthropic API key not configured")
         return {}
 
     if not search_results:
@@ -199,24 +224,44 @@ Only include clear predictions. Return empty array if no clear predictions found
 Return ONLY valid JSON, no other text."""
 
     try:
-        client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
+        if provider == "deepseek":
+            # DeepSeek uses OpenAI-compatible API
+            client = OpenAI(
+                api_key=settings.deepseek_api_key,
+                base_url="https://api.deepseek.com",
+            )
 
-        message = client.messages.create(
-            model="claude-3-5-haiku-20241022",
-            max_tokens=1024,
-            messages=[{"role": "user", "content": prompt}],
-        )
+            response = client.chat.completions.create(
+                model="deepseek-chat",
+                messages=[{"role": "user", "content": prompt}],
+                max_tokens=1024,
+            )
 
-        # Extract text from response
-        response_text = ""
-        for block in message.content:
-            if hasattr(block, "text"):
-                response_text = block.text.strip()
-                break
+            response_text = response.choices[0].message.content or ""
+            response_text = response_text.strip()
+
+        else:  # anthropic
+            client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
+
+            message = client.messages.create(
+                model="claude-3-5-haiku-20241022",
+                max_tokens=1024,
+                messages=[{"role": "user", "content": prompt}],
+            )
+
+            # Extract text from response
+            response_text = ""
+            for block in message.content:
+                if hasattr(block, "text"):
+                    response_text = block.text.strip()
+                    break
 
         if not response_text:
             logger.warning("LLM returned empty response")
             return {}
+
+        # Strip markdown code block if present (DeepSeek often wraps JSON)
+        response_text = _strip_markdown_code_block(response_text)
 
         # Parse JSON response
         result: dict[str, list[dict[str, str]]] = json.loads(response_text)
