@@ -26,7 +26,6 @@ from app.auth import get_current_user
 from app.config import settings
 from app.jobs import schedule_daily_value_bets_job, schedule_results_checker_job
 from app.logging_config import setup_logging
-from app.services.scheduler_service import shutdown_scheduler, start_scheduler
 from app.middleware.validation import ValidationMiddleware
 from app.models.match import (
     AnalysisResponse,
@@ -39,6 +38,7 @@ from app.models.match import (
     ValueBetResponse,
     ValueBetsResponse,
 )
+from app.services.scheduler_service import shutdown_scheduler, start_scheduler
 from app.services.value_filter_service import calculate_potential_win, find_value_bets
 
 # Setup structured logging
