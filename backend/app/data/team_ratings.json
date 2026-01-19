@@ -100,7 +100,7 @@
     "defense": 1.088
   },
   "Como": {
-    "attack": 1.218,
+    "attack": 1.216,
     "defense": 1.025
   },
   "Concordia SC": {
@@ -188,8 +188,8 @@
     "defense": 0.932
   },
   "Fram Reykjavik": {
-    "attack": 1.62,
-    "defense": 0.788
+    "attack": 1.638,
+    "defense": 0.778
   },
   "Gavilanes Matamoros": {
     "attack": 1.275,
@@ -244,8 +244,8 @@
     "defense": 1.404
   },
   "IR Reykjavik": {
-    "attack": 1.086,
-    "defense": 1.659
+    "attack": 1.082,
+    "defense": 1.685
   },
   "Ibrachina U20": {
     "attack": 1.148,
@@ -289,7 +289,7 @@
   },
   "Lazio": {
     "attack": 1.192,
-    "defense": 1.082
+    "defense": 1.078
   },
   "Legia Varsovia": {
     "attack": 1.421,
@@ -356,8 +356,8 @@
     "defense": 1.205
   },
   "Petrolul Ploiesti": {
-    "attack": 1.072,
-    "defense": 1.333
+    "attack": 1.08,
+    "defense": 1.321
   },
   "Polissya Zhytomyr": {
     "attack": 1.156,
@@ -444,8 +444,8 @@
     "defense": 0.719
   },
   "Universitatea Craiova": {
-    "attack": 1.331,
-    "defense": 0.848
+    "attack": 1.326,
+    "defense": 0.86
   },
   "Vanlose IF": {
     "attack": 1.448,
