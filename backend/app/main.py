@@ -401,9 +401,7 @@ async def analyze_match(
                 "confidence": (
                     "high"
                     if ev_data["ev"] > settings.confidence_threshold_high
-                    else "medium"
-                    if ev_data["ev"] > settings.confidence_threshold_medium
-                    else "low"
+                    else "medium" if ev_data["ev"] > settings.confidence_threshold_medium else "low"
                 ),
             }
 
