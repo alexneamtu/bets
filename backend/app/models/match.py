@@ -154,7 +154,7 @@ class ValueBetResponse(BaseModel):
     league: str
     kickoff: str
     home_odds: float
-    draw_odds: float
+    draw_odds: Optional[float] = None  # None for tennis (no draw possible)
     away_odds: float
     best_bet: str
     odds: float

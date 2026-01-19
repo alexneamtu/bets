@@ -115,12 +115,16 @@ function MatchResearchPage() {
             <div className="card-body">
               {analysis ? (
                 <>
-                  <p>Home: {(analysis.prediction.probabilities.home_win * 100).toFixed(0)}%</p>
-                  <p>Draw: {(analysis.prediction.probabilities.draw * 100).toFixed(0)}%</p>
-                  <p>Away: {(analysis.prediction.probabilities.away_win * 100).toFixed(0)}%</p>
-                  <p className="mb-0">
-                    <strong>xG: {analysis.prediction.expected_score}</strong>
-                  </p>
+                  <p>{match.sport === "tennis" ? "Player 1" : "Home"}: {(analysis.prediction.probabilities.home_win * 100).toFixed(0)}%</p>
+                  {match.sport !== "tennis" && (
+                    <p>Draw: {(analysis.prediction.probabilities.draw * 100).toFixed(0)}%</p>
+                  )}
+                  <p>{match.sport === "tennis" ? "Player 2" : "Away"}: {(analysis.prediction.probabilities.away_win * 100).toFixed(0)}%</p>
+                  {match.sport !== "tennis" && (
+                    <p className="mb-0">
+                      <strong>xG: {analysis.prediction.expected_score}</strong>
+                    </p>
+                  )}
                 </>
               ) : (
                 <p>Loading analysis...</p>
@@ -132,9 +136,9 @@ function MatchResearchPage() {
           <div className="card h-100">
             <div className="card-header">Bookmaker Odds</div>
             <div className="card-body">
-              <p>1: {match.odds["1"]}</p>
-              <p>X: {match.odds["X"]}</p>
-              <p>2: {match.odds["2"]}</p>
+              <p>{match.sport === "tennis" ? "Player 1" : "1"}: {match.odds["1"]}</p>
+              {match.sport !== "tennis" && <p>X: {match.odds["X"]}</p>}
+              <p>{match.sport === "tennis" ? "Player 2" : "2"}: {match.odds["2"]}</p>
               {analysis && analysis.recommendation.ev > 0 && (
                 <p className="text-success mb-0">
                   <strong>Value: +{analysis.recommendation.edge_percentage.toFixed(1)}% {analysis.recommendation.outcome}</strong>

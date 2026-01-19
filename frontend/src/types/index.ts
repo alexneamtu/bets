@@ -91,9 +91,9 @@ export interface ValueBet {
   league: string;
   kickoff: string;
   home_odds: number;
-  draw_odds: number;
+  draw_odds?: number; // Optional - null for tennis
   away_odds: number;
-  best_bet: "Home" | "Draw" | "Away";
+  best_bet: "Home" | "Draw" | "Away" | "Player 1" | "Player 2";
   odds: number;
   edge_percent: number;
   model_probability: number;

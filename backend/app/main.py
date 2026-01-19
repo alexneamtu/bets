@@ -385,17 +385,24 @@ async def analyze_match(
 
             logger.info(f"Analyzing match: {match.home_team} vs {match.away_team}")
 
+            is_tennis = match.sport == "tennis"
             prediction_data = predict_match(match.home_team, match.away_team)
+
+            # For tennis, set draw probability to 0 (draws not possible)
+            if is_tennis:
+                prediction_data["probabilities"]["draw"] = 0.0
+                # Renormalize home/away probabilities to sum to 1
+                total = (
+                    prediction_data["probabilities"]["home_win"]
+                    + prediction_data["probabilities"]["away_win"]
+                )
+                if total > 0:
+                    prediction_data["probabilities"]["home_win"] /= total
+                    prediction_data["probabilities"]["away_win"] /= total
 
             home_win_ev = calculate_ev_and_kelly(
                 prediction_data["probabilities"]["home_win"],
                 match.odds.home_win,
-                bankroll=settings.default_bankroll,
-                fractional_kelly=settings.kelly_fraction,
-            )
-            draw_ev = calculate_ev_and_kelly(
-                prediction_data["probabilities"]["draw"],
-                match.odds.draw,
                 bankroll=settings.default_bankroll,
                 fractional_kelly=settings.kelly_fraction,
             )
@@ -406,12 +413,27 @@ async def analyze_match(
                 fractional_kelly=settings.kelly_fraction,
             )
 
-            best_ev = max(
-                ("Home Win", home_win_ev),
-                ("Draw", draw_ev),
-                ("Away Win", away_win_ev),
-                key=lambda x: x[1]["ev"],
-            )
+            if is_tennis:
+                # Tennis: only compare player 1 vs player 2 (no draw)
+                best_ev = max(
+                    ("Player 1", home_win_ev),
+                    ("Player 2", away_win_ev),
+                    key=lambda x: x[1]["ev"],
+                )
+            else:
+                # Football: include draw option
+                draw_ev = calculate_ev_and_kelly(
+                    prediction_data["probabilities"]["draw"],
+                    match.odds.draw,
+                    bankroll=settings.default_bankroll,
+                    fractional_kelly=settings.kelly_fraction,
+                )
+                best_ev = max(
+                    ("Home Win", home_win_ev),
+                    ("Draw", draw_ev),
+                    ("Away Win", away_win_ev),
+                    key=lambda x: x[1]["ev"],
+                )
 
             outcome, ev_data = best_ev
 
@@ -641,7 +663,7 @@ async def get_value_bets(
                         league=tennis_bet.tournament,
                         kickoff=tennis_bet.kickoff,
                         home_odds=tennis_bet.player1_odds,
-                        draw_odds=50.0,  # No draw in tennis
+                        draw_odds=None,  # No draw in tennis
                         away_odds=tennis_bet.player2_odds,
                         best_bet="Home" if tennis_bet.best_bet == "Player 1" else "Away",
                         odds=tennis_bet.odds,
