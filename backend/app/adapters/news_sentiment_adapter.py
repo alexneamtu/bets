@@ -1,15 +1,18 @@
 """News and sentiment research adapter.
 
 Provides match research data including news and tipster predictions.
-Current implementation uses mock data. Interface ready for real search API integration.
+Uses Google Custom Search API for real data, falls back to mock if disabled.
 """
 
 import logging
 import random
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 
+import httpx
 from cachetools import TTLCache
 
+from app.config import settings
 from app.models.match import MatchResearch, NewsItem, TipsterPrediction
 
 logger = logging.getLogger(__name__)
@@ -53,6 +56,66 @@ POSITIVE_KEYWORDS = [
     "back",
     "recovered",
 ]
+
+# Google Custom Search API
+GOOGLE_SEARCH_URL = "https://www.googleapis.com/customsearch/v1"
+SEARCH_TIMEOUT = 5.0  # seconds
+MAX_RESULTS = 5
+
+
+def _extract_source_name(url: str) -> str:
+    """Extract readable source name from URL."""
+    try:
+        domain = urlparse(url).netloc
+        # Remove www. prefix and get first part of domain
+        name = domain.replace("www.", "").split(".")[0]
+        return name.capitalize()
+    except Exception:
+        return "Unknown"
+
+
+async def _google_search(query: str) -> list[dict]:
+    """
+    Perform Google Custom Search.
+
+    Returns list of search result items or empty list on error.
+    """
+    if not settings.google_search_enabled:
+        logger.info("Google Search disabled, returning empty results")
+        return []
+
+    if not settings.google_search_api_key or not settings.google_search_cx:
+        logger.warning("Google Search API credentials not configured")
+        return []
+
+    params = {
+        "key": settings.google_search_api_key,
+        "cx": settings.google_search_cx,
+        "q": query,
+        "num": MAX_RESULTS,
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=SEARCH_TIMEOUT) as client:
+            response = await client.get(GOOGLE_SEARCH_URL, params=params)
+
+            if response.status_code == 429:
+                logger.error("Google Search rate limit exceeded")
+                return []
+
+            response.raise_for_status()
+            data = response.json()
+            return data.get("items", [])
+
+    except httpx.TimeoutException:
+        logger.error(f"Google Search timeout for query: {query}")
+        return []
+    except httpx.HTTPError as e:
+        logger.error(f"Google Search HTTP error: {e}")
+        return []
+    except Exception as e:
+        logger.error(f"Google Search unexpected error: {e}")
+        return []
 
 
 def extract_category(text: str) -> str:
