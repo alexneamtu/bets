@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import ValueBadge from "./ValueBadge";
 import { analyzeMatch } from "../services/api";
 import type { Match, AnalysisResult, RecommendationAdvice } from "../types";
@@ -8,12 +9,14 @@ interface MatchCardProps {
 }
 
 function MatchCard({ match }: MatchCardProps) {
+  const navigate = useNavigate();
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showAnalysis, setShowAnalysis] = useState(false);
 
-  const handleAnalyze = async () => {
+  const handleAnalyze = async (e: React.MouseEvent) => {
+    e.stopPropagation();
     setLoading(true);
     setError(null);
     try {
@@ -60,8 +63,16 @@ function MatchCard({ match }: MatchCardProps) {
     return labels[advice] || advice;
   };
 
+  const handleCardClick = () => {
+    navigate(`/match/${match.id}`);
+  };
+
   return (
-    <div className="card mb-3 shadow-sm">
+    <div
+      className="card mb-3 shadow-sm"
+      style={{ cursor: "pointer" }}
+      onClick={handleCardClick}
+    >
       <div className="card-body">
         <article aria-label={`Match: ${match.home_team} vs ${match.away_team}`}>
           <header className="row align-items-center">
