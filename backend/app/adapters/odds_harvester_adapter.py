@@ -188,10 +188,6 @@ async def get_matches() -> List[Match]:
             )
             return matches
 
-    # Fallback to mock data
-    if settings.use_mock_data:
-        logger.info("Using mock data (configured)")
-    else:
-        logger.warning("No cached data available, falling back to mock data")
-
-    return generate_mock_matches(count=settings.mock_match_count)
+    # No cached data available - return empty list
+    logger.warning("No cached data available. Run the daily job to scrape matches.")
+    return []

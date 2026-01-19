@@ -23,26 +23,34 @@ function MatchResearchPage() {
       try {
         const id = parseInt(matchId, 10);
 
-        // Fetch all data in parallel
-        const [matches, researchData, analysisData] = await Promise.all([
-          fetchMatches(),
-          fetchMatchResearch(id),
-          analyzeMatch(id),
-        ]);
-
+        // Fetch matches first (required)
+        const matches = await fetchMatches();
         const foundMatch = matches.find((m) => m.id === id);
+
         if (!foundMatch) {
           setError("Match not found");
+          setLoading(false);
           return;
         }
 
         setMatch(foundMatch);
-        setResearch(researchData);
-        setAnalysis(analysisData);
+        setLoading(false);
+
+        // Load research and analysis in parallel (optional - don't block on failure)
+        const [researchResult, analysisResult] = await Promise.allSettled([
+          fetchMatchResearch(id),
+          analyzeMatch(id),
+        ]);
+
+        if (researchResult.status === "fulfilled") {
+          setResearch(researchResult.value);
+        }
+        if (analysisResult.status === "fulfilled") {
+          setAnalysis(analysisResult.value);
+        }
       } catch (err) {
         setError("Failed to load match data");
         console.error(err);
-      } finally {
         setLoading(false);
       }
     };
@@ -74,7 +82,7 @@ function MatchResearchPage() {
     );
   }
 
-  if (error || !match || !research) {
+  if (error || !match) {
     return (
       <div className="container mt-4">
         <div className="alert alert-danger">{error || "Failed to load data"}</div>
@@ -137,66 +145,74 @@ function MatchResearchPage() {
         </div>
       </div>
 
-      <div className="card mb-4">
-        <div className="card-header">News &amp; Team State</div>
-        <div className="card-body">
-          {research.news_items.length > 0 ? (
-            <ul className="list-unstyled mb-0">
-              {research.news_items.map((item, idx) => (
-                <li key={idx} className="mb-2">
-                  {getSentimentIcon(item.sentiment)} {item.headline}
-                  <span className="text-muted ms-2">- {item.source}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-muted mb-0">No recent news found</p>
-          )}
-        </div>
-      </div>
+      {research ? (
+        <>
+          <div className="card mb-4">
+            <div className="card-header">News &amp; Team State</div>
+            <div className="card-body">
+              {research.news_items.length > 0 ? (
+                <ul className="list-unstyled mb-0">
+                  {research.news_items.map((item, idx) => (
+                    <li key={idx} className="mb-2">
+                      {getSentimentIcon(item.sentiment)} {item.headline}
+                      <span className="text-muted ms-2">- {item.source}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-muted mb-0">No recent news found</p>
+              )}
+            </div>
+          </div>
 
-      <div className="card mb-4">
-        <div className="card-header">Tipster Predictions</div>
-        <div className="card-body">
-          {research.tipster_predictions.length > 0 ? (
-            <>
-              <ul className="list-unstyled">
-                {research.tipster_predictions.map((tip, idx) => (
-                  <li key={idx} className="mb-2">
-                    <strong>{tip.source}:</strong> {tip.prediction}
-                    {tip.reasoning && <span className="text-muted"> - &quot;{tip.reasoning}&quot;</span>}
-                  </li>
-                ))}
-              </ul>
-              <p className="mb-0">
-                <strong>{research.consensus}</strong>
-              </p>
-            </>
-          ) : (
-            <p className="text-muted mb-0">No predictions found</p>
-          )}
-        </div>
-      </div>
+          <div className="card mb-4">
+            <div className="card-header">Tipster Predictions</div>
+            <div className="card-body">
+              {research.tipster_predictions.length > 0 ? (
+                <>
+                  <ul className="list-unstyled">
+                    {research.tipster_predictions.map((tip, idx) => (
+                      <li key={idx} className="mb-2">
+                        <strong>{tip.source}:</strong> {tip.prediction}
+                        {tip.reasoning && <span className="text-muted"> - &quot;{tip.reasoning}&quot;</span>}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mb-0">
+                    <strong>{research.consensus}</strong>
+                  </p>
+                </>
+              ) : (
+                <p className="text-muted mb-0">No predictions found</p>
+              )}
+            </div>
+          </div>
 
-      <div className="card mb-4">
-        <div className="card-header">Key Factors</div>
-        <div className="card-body">
-          {research.key_factors.length > 0 ? (
-            <ul className="mb-0">
-              {research.key_factors.map((factor, idx) => (
-                <li key={idx}>{factor}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-muted mb-0">No key factors identified</p>
-          )}
-        </div>
-      </div>
+          <div className="card mb-4">
+            <div className="card-header">Key Factors</div>
+            <div className="card-body">
+              {research.key_factors.length > 0 ? (
+                <ul className="mb-0">
+                  {research.key_factors.map((factor, idx) => (
+                    <li key={idx}>{factor}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-muted mb-0">No key factors identified</p>
+              )}
+            </div>
+          </div>
 
-      {research.cached && (
-        <p className="text-muted text-center">
-          <small>Data cached at {new Date(research.fetched_at).toLocaleString()}</small>
-        </p>
+          {research.cached && (
+            <p className="text-muted text-center">
+              <small>Data cached at {new Date(research.fetched_at).toLocaleString()}</small>
+            </p>
+          )}
+        </>
+      ) : (
+        <div className="alert alert-info">
+          Loading research data... (This may take a moment)
+        </div>
       )}
     </div>
   );
