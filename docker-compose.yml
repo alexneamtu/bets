@@ -29,6 +29,7 @@ services:
       - DB_HOST=db
       - DB_PORT=5432
       - DB_NAME=${DB_NAME:-bets_db}
+      - CLERK_DOMAIN=${CLERK_DOMAIN:-}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
       - SCHEDULER_TIMEZONE=${SCHEDULER_TIMEZONE:-Europe/Bucharest}
@@ -53,6 +54,7 @@ services:
       dockerfile: Dockerfile
       args:
         - VITE_API_BASE_URL=/api
+        - VITE_CLERK_PUBLISHABLE_KEY=${VITE_CLERK_PUBLISHABLE_KEY:-}
     ports:
       - "80:80"
     depends_on:

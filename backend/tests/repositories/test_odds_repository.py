@@ -14,25 +14,25 @@ async def test_save_odds_creates_records(test_db):
     """Test saving odds creates ScrapedOdds records"""
     repo = OddsRepository(test_db)
 
-    # Create dependencies first (league and teams)
-    from app.db.models import League, Team
+    # Create dependencies first (league and competitors)
+    from app.db.models import Competitor, League
 
     league = League(id=1, name="Test League", country="Test Country")
     test_db.add(league)
     await test_db.flush()
 
-    team1 = Team(id=1, name="Team 1", league_id=1)
-    team2 = Team(id=2, name="Team 2", league_id=1)
-    test_db.add(team1)
-    test_db.add(team2)
+    competitor1 = Competitor(id=1, name="Team 1", league_id=1)
+    competitor2 = Competitor(id=2, name="Team 2", league_id=1)
+    test_db.add(competitor1)
+    test_db.add(competitor2)
     await test_db.flush()
 
     # Create a match
     match = Match(
         id=1,
         league_id=1,
-        home_team_id=1,
-        away_team_id=2,
+        home_competitor_id=1,
+        away_competitor_id=2,
         kickoff=datetime.now(timezone.utc),
         status="scheduled",
     )
@@ -62,25 +62,25 @@ async def test_get_latest_odds_returns_recent(test_db):
     """Test get_latest_odds returns only the most recent odds"""
     repo = OddsRepository(test_db)
 
-    # Create dependencies first (league and teams)
-    from app.db.models import League, Team
+    # Create dependencies first (league and competitors)
+    from app.db.models import Competitor, League
 
     league = League(id=1, name="Test League", country="Test Country")
     test_db.add(league)
     await test_db.flush()
 
-    team1 = Team(id=1, name="Team 1", league_id=1)
-    team2 = Team(id=2, name="Team 2", league_id=1)
-    test_db.add(team1)
-    test_db.add(team2)
+    competitor1 = Competitor(id=1, name="Team 1", league_id=1)
+    competitor2 = Competitor(id=2, name="Team 2", league_id=1)
+    test_db.add(competitor1)
+    test_db.add(competitor2)
     await test_db.flush()
 
     # Create a match
     match = Match(
         id=1,
         league_id=1,
-        home_team_id=1,
-        away_team_id=2,
+        home_competitor_id=1,
+        away_competitor_id=2,
         kickoff=datetime.now(timezone.utc),
         status="scheduled",
     )

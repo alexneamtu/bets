@@ -49,7 +49,9 @@ class TestEVCalculator:
 
     def test_invalid_probability_handling(self):
         result = calculate_ev_and_kelly(
-            model_prob=1.5, bookmaker_odds=2.0, bankroll=1000  # Invalid
+            model_prob=1.5,
+            bookmaker_odds=2.0,
+            bankroll=1000,  # Invalid
         )
         assert result["ev"] == 0.0
         assert result["recommendation"] == "SKIP"

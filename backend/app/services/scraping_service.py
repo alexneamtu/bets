@@ -145,12 +145,12 @@ class ScrapingService:
             return None
 
         home_team_result = await self._session.execute(
-            select(Team).where(Team.id == match.home_team_id)
+            select(Team).where(Team.id == match.home_competitor_id)
         )
         home_team = home_team_result.scalar_one_or_none()
 
         away_team_result = await self._session.execute(
-            select(Team).where(Team.id == match.away_team_id)
+            select(Team).where(Team.id == match.away_competitor_id)
         )
         away_team = away_team_result.scalar_one_or_none()
 

@@ -52,7 +52,7 @@ async def configure_page_stealth(page: Page) -> None:
             "Accept-Language": "ro-RO,ro;q=0.9,en-US;q=0.8,en;q=0.7",
             "Accept-Encoding": "gzip, deflate, br",
             "Accept": (
-                "text/html,application/xhtml+xml,application/xml;" "q=0.9,image/webp,*/*;q=0.8"
+                "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
             ),
             "Connection": "keep-alive",
             "Upgrade-Insecure-Requests": "1",
