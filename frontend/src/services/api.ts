@@ -83,10 +83,22 @@ export const fetchTicketResults = async (): Promise<TicketResultsResponse> => {
   return response.data;
 };
 
-export const triggerScraper = async (): Promise<{ status: string }> => {
-  const response = await api.post<{ status: string }>("/jobs/value-bets/trigger", {}, {
-    timeout: 120000, // 2 minute timeout for scraping
-  });
+export interface JobStatusResponse {
+  job_id: string;
+  status: "pending" | "running" | "completed" | "failed";
+  progress: number;
+  message: string;
+  result?: Record<string, unknown>;
+  error?: string;
+}
+
+export const triggerScraper = async (): Promise<{ status: string; job_id?: string }> => {
+  const response = await api.post<{ status: string; job_id?: string }>("/jobs/value-bets/trigger?async_mode=true");
+  return response.data;
+};
+
+export const getJobStatus = async (jobId: string): Promise<JobStatusResponse> => {
+  const response = await api.get<JobStatusResponse>(`/jobs/${jobId}/status`);
   return response.data;
 };
 

@@ -62,13 +62,16 @@ def clear_scraping_service() -> None:
     logger.debug("ScrapingService cleared")
 
 
-def _convert_scraping_response_to_matches(matches_data: List[dict[str, Any]]) -> List[Match]:
+def _convert_scraping_response_to_matches(
+    matches_data: List[dict[str, Any]], sport: str = "football"
+) -> List[Match]:
     """
     Convert ScrapingService response matches (dicts) to Match Pydantic models.
 
     The ScrapingService returns matches as dictionaries with fields like:
-    - home_team, away_team
-    - home_win_odds, draw_odds, away_win_odds
+    - home_team, away_team (football) or player1, player2 (tennis)
+    - home_win_odds, draw_odds, away_win_odds (football)
+    - player1_odds, player2_odds (tennis)
     - kickoff, match_id
 
     This converts them to the Match model expected by the API.
@@ -76,20 +79,40 @@ def _convert_scraping_response_to_matches(matches_data: List[dict[str, Any]]) ->
     result: List[Match] = []
     for idx, match_dict in enumerate(matches_data):
         try:
-            match = Match(
-                id=match_dict.get("match_id", idx + 1),
-                home_team=match_dict["home_team"],
-                away_team=match_dict["away_team"],
-                odds=Odds(
-                    **{
-                        "1": match_dict["home_win_odds"],
-                        "X": match_dict["draw_odds"],
-                        "2": match_dict["away_win_odds"],
-                    }
-                ),
-                kickoff=match_dict.get("kickoff") or datetime.now(timezone.utc).isoformat(),
-                league="Liga 1",
-            )
+            if sport == "tennis":
+                # Tennis matches have player1/player2 and no draw
+                match = Match(
+                    id=match_dict.get("match_id", idx + 1000),  # Offset tennis IDs
+                    home_team=match_dict["player1"],
+                    away_team=match_dict["player2"],
+                    odds=Odds(
+                        **{
+                            "1": match_dict["player1_odds"],
+                            "X": 50.0,  # No draw in tennis, use high odds
+                            "2": match_dict["player2_odds"],
+                        }
+                    ),
+                    kickoff=match_dict.get("kickoff") or datetime.now(timezone.utc).isoformat(),
+                    league=match_dict.get("tournament", "Tennis"),
+                    sport="tennis",
+                )
+            else:
+                # Football matches
+                match = Match(
+                    id=match_dict.get("match_id", idx + 1),
+                    home_team=match_dict["home_team"],
+                    away_team=match_dict["away_team"],
+                    odds=Odds(
+                        **{
+                            "1": match_dict["home_win_odds"],
+                            "X": match_dict["draw_odds"],
+                            "2": match_dict["away_win_odds"],
+                        }
+                    ),
+                    kickoff=match_dict.get("kickoff") or datetime.now(timezone.utc).isoformat(),
+                    league=match_dict.get("league", "Unknown"),
+                    sport="football",
+                )
             result.append(match)
         except (KeyError, ValueError) as e:
             logger.warning(f"Failed to convert match data: {e}, skipping match")
@@ -182,7 +205,7 @@ async def get_matches() -> List[Match]:
     # Load football matches
     cached_matches, metadata = load_matches_from_cache()
     if cached_matches:
-        football_matches = _convert_scraping_response_to_matches(cached_matches)
+        football_matches = _convert_scraping_response_to_matches(cached_matches, sport="football")
         if football_matches:
             logger.info(
                 f"Got {len(football_matches)} football matches from file cache "
@@ -194,7 +217,7 @@ async def get_matches() -> List[Match]:
     # Load tennis matches
     tennis_cached, tennis_metadata = load_tennis_from_cache()
     if tennis_cached:
-        tennis_matches = _convert_scraping_response_to_matches(tennis_cached)
+        tennis_matches = _convert_scraping_response_to_matches(tennis_cached, sport="tennis")
         if tennis_matches:
             logger.info(
                 f"Got {len(tennis_matches)} tennis matches from file cache "
