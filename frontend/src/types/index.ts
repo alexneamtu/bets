@@ -53,3 +53,31 @@ export interface AnalysisResult {
 export interface MatchesResponse {
   matches: Match[];
 }
+
+// Research types
+export interface NewsItem {
+  headline: string;
+  source: string;
+  url: string;
+  sentiment: "negative" | "neutral" | "positive";
+  category: "injury" | "lineup" | "form" | "suspension" | "general";
+}
+
+export interface TipsterPrediction {
+  source: string;
+  prediction: string;
+  confidence: "low" | "medium" | "high";
+  reasoning: string;
+}
+
+export interface MatchResearch {
+  match_id: number;
+  home_team: string;
+  away_team: string;
+  news_items: NewsItem[];
+  tipster_predictions: TipsterPrediction[];
+  consensus: string;
+  key_factors: string[];
+  fetched_at: string;
+  cached: boolean;
+}
