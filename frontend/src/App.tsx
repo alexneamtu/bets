@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Routes, Route } from "react-router-dom";
 import {
   SignedIn,
   SignedOut,
@@ -7,6 +8,7 @@ import {
   useAuth,
 } from "@clerk/clerk-react";
 import Dashboard from "./pages/Dashboard";
+import MatchResearch from "./pages/MatchResearch";
 import { setTokenGetter } from "./services/api";
 import "./App.css";
 
@@ -29,7 +31,10 @@ function App() {
           <span className="navbar-brand">Sports Betting Optimizer</span>
           <UserButton />
         </nav>
-        <Dashboard />
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/match/:matchId" element={<MatchResearch />} />
+        </Routes>
       </SignedIn>
     </div>
   );
