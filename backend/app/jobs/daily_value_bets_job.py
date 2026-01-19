@@ -6,6 +6,7 @@ from datetime import date
 from app.adapters.news_sentiment_adapter import fetch_match_research
 from app.config import settings
 from app.scrapers.superbet_scraper import SuperbetScraper
+from app.services.matches_cache import save_matches_to_cache
 from app.services.scheduler_service import get_scheduler
 from app.services.telegram_service import get_telegram_service
 from app.services.value_filter_service import find_value_bets
@@ -26,6 +27,9 @@ async def run_daily_value_bets_job() -> None:
         if not matches:
             logger.warning("No matches scraped, skipping")
             return
+
+        # 1.5 Save to cache for API access
+        save_matches_to_cache(matches)
 
         # 2. Find value bets
         value_bets = find_value_bets(matches)

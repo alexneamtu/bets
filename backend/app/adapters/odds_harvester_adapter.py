@@ -1,6 +1,6 @@
 """
 Odds scraper adapter using ScrapingService
-Falls back to mock data when scraping fails or database not available
+Falls back to file cache, then mock data when scraping fails
 """
 
 import asyncio
@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, List, Optional, Set
 
 from app.config import settings
 from app.models.match import Match, Odds
+from app.services.matches_cache import load_matches_from_cache
 
 if TYPE_CHECKING:
     from app.services.scraping_service import ScrapingService
@@ -153,12 +154,12 @@ def generate_mock_matches(count: int = 0) -> List[Match]:
 
 async def get_matches() -> List[Match]:
     """
-    Get matches with odds - uses ScrapingService if available, falls back to mock
+    Get matches with odds - uses ScrapingService if available, then file cache, then mock
 
     Returns:
         List of Match objects with odds data
     """
-    # Try to use ScrapingService
+    # Try to use ScrapingService first
     service = await _get_scraping_service()
     if service is not None:
         try:
@@ -175,10 +176,22 @@ async def get_matches() -> List[Match]:
         except Exception as e:
             logger.error(f"ScrapingService failed: {e}")
 
+    # Try file-based cache (populated by daily job)
+    cached_matches, metadata = load_matches_from_cache()
+    if cached_matches:
+        matches = _convert_scraping_response_to_matches(cached_matches)
+        if matches:
+            logger.info(
+                f"Got {len(matches)} matches from file cache "
+                f"(freshness={metadata.get('freshness', 'unknown') if metadata else 'unknown'}, "
+                f"age={metadata.get('minutes_old', '?') if metadata else '?'} min)"
+            )
+            return matches
+
     # Fallback to mock data
     if settings.use_mock_data:
         logger.info("Using mock data (configured)")
     else:
-        logger.warning("ScrapingService unavailable, falling back to mock data")
+        logger.warning("No cached data available, falling back to mock data")
 
     return generate_mock_matches(count=settings.mock_match_count)
