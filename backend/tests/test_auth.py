@@ -15,7 +15,6 @@ from app.auth import (
     verify_token,
 )
 
-
 # Sample JWKS for testing
 SAMPLE_JWKS = {
     "keys": [
@@ -96,9 +95,7 @@ class TestGetPublicKey:
 
     @patch("app.auth.get_jwks")
     @patch("app.auth.jwt.get_unverified_header")
-    def test_get_public_key_success(
-        self, mock_header: MagicMock, mock_jwks: MagicMock
-    ) -> None:
+    def test_get_public_key_success(self, mock_header: MagicMock, mock_jwks: MagicMock) -> None:
         """Test successful public key extraction."""
         mock_jwks.return_value = SAMPLE_JWKS
         mock_header.return_value = {"kid": "test-kid", "alg": "RS256"}
@@ -137,9 +134,7 @@ class TestVerifyToken:
 
     @patch("app.auth.get_public_key")
     @patch("app.auth.jwt.decode")
-    def test_verify_token_success(
-        self, mock_decode: MagicMock, mock_public_key: MagicMock
-    ) -> None:
+    def test_verify_token_success(self, mock_decode: MagicMock, mock_public_key: MagicMock) -> None:
         """Test successful token verification."""
         expected_payload = {"sub": "user123", "email": "test@example.com"}
         mock_decode.return_value = expected_payload
