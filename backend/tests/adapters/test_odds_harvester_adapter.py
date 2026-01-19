@@ -1,7 +1,7 @@
 """Tests for odds_harvester_adapter integration"""
 
 from datetime import datetime, timezone
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -24,13 +24,14 @@ def reset_service():
 
 
 @pytest.mark.asyncio
-async def test_get_matches_returns_mock_when_service_not_configured():
-    """Should return mock matches when no service is configured"""
+@patch("app.adapters.odds_harvester_adapter.load_matches_from_cache")
+async def test_get_matches_returns_empty_when_service_not_configured(mock_load_cache: MagicMock):
+    """Should return empty list when no service configured and no cache"""
+    mock_load_cache.return_value = ([], None)  # No cached data
     matches = await get_matches()
 
-    assert len(matches) > 0
-    assert all(isinstance(m, Match) for m in matches)
-    assert all(m.odds is not None for m in matches)
+    # Without service or cache, returns empty list (no mock data)
+    assert matches == []
 
 
 @pytest.mark.asyncio
@@ -70,8 +71,10 @@ async def test_get_matches_uses_scraping_service_when_configured():
 
 
 @pytest.mark.asyncio
-async def test_get_matches_falls_back_to_mock_on_service_error():
-    """Should fall back to mock when service raises exception"""
+@patch("app.adapters.odds_harvester_adapter.load_matches_from_cache")
+async def test_get_matches_returns_empty_on_service_error(mock_load_cache: MagicMock):
+    """Should return empty list when service raises exception and no cache"""
+    mock_load_cache.return_value = ([], None)  # No cached data
     mock_service = AsyncMock()
     mock_service.get_matches.side_effect = Exception("Service error")
 
@@ -79,13 +82,15 @@ async def test_get_matches_falls_back_to_mock_on_service_error():
 
     matches = await get_matches()
 
-    assert len(matches) > 0
-    assert all(isinstance(m, Match) for m in matches)
+    # Without cache fallback, returns empty list (no mock data)
+    assert matches == []
 
 
 @pytest.mark.asyncio
-async def test_get_matches_falls_back_when_service_returns_empty():
-    """Should fall back to mock when service returns no matches"""
+@patch("app.adapters.odds_harvester_adapter.load_matches_from_cache")
+async def test_get_matches_returns_empty_when_service_returns_empty(mock_load_cache: MagicMock):
+    """Should return empty list when service returns no matches and no cache"""
+    mock_load_cache.return_value = ([], None)  # No cached data
     mock_service = AsyncMock()
     mock_response = MagicMock()
     mock_response.matches = []
@@ -95,13 +100,15 @@ async def test_get_matches_falls_back_when_service_returns_empty():
 
     matches = await get_matches()
 
-    assert len(matches) > 0
-    assert all(isinstance(m, Match) for m in matches)
+    # Without cache fallback, returns empty list (no mock data)
+    assert matches == []
 
 
 @pytest.mark.asyncio
-async def test_clear_scraping_service_resets_to_mock():
-    """Should reset to mock after clearing service"""
+@patch("app.adapters.odds_harvester_adapter.load_matches_from_cache")
+async def test_clear_scraping_service_stops_using_service(mock_load_cache: MagicMock):
+    """Should stop using service after clearing it"""
+    mock_load_cache.return_value = ([], None)  # No cached data
     mock_service = AsyncMock()
     set_scraping_service(mock_service)
 
@@ -110,8 +117,8 @@ async def test_clear_scraping_service_resets_to_mock():
     matches = await get_matches()
 
     mock_service.get_matches.assert_not_called()
-    assert len(matches) > 0
-    assert all(isinstance(m, Match) for m in matches)
+    # Without service or cache, returns empty list
+    assert matches == []
 
 
 def test_generate_mock_matches_creates_valid_matches():
