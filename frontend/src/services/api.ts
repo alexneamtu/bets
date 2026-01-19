@@ -1,5 +1,11 @@
 import axios from "axios";
-import type { Match, AnalysisResult, MatchesResponse, MatchResearch } from "../types";
+import type {
+  Match,
+  AnalysisResult,
+  MatchesResponse,
+  MatchResearch,
+  ValueBetsResponse,
+} from "../types";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api";
@@ -63,6 +69,11 @@ export const fetchMatchResearch = async (
   matchId: number
 ): Promise<MatchResearch> => {
   const response = await api.get<MatchResearch>(`/matches/${matchId}/research`);
+  return response.data;
+};
+
+export const fetchValueBets = async (): Promise<ValueBetsResponse> => {
+  const response = await api.get<ValueBetsResponse>("/matches/value");
   return response.data;
 };
 
