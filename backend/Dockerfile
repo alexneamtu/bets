@@ -31,6 +31,9 @@ COPY alembic.ini ./
 COPY entrypoint.sh ./
 RUN chmod +x entrypoint.sh
 
+# Create data directory for persistent storage
+RUN mkdir -p /app/data
+
 # Create non-root user and give ownership
 RUN useradd -m -u 1000 appuser \
     && chown -R appuser:appuser /app \

@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     scraping_cache_ttl: int = 900  # 15 minutes
     scraping_stale_threshold: int = 3600  # 1 hour
 
+    # Data persistence
+    data_dir: str = "/app/data"  # Persistent data directory
+
     # Browser Configuration
     scraping_user_agents: str = (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36,"
