@@ -1,24 +1,490 @@
 {
-  "FCSB": {
-    "attack": 1.25,
-    "defense": 0.78,
-    "last_updated": "2026-01-17",
-    "form_last_5": [3, 1, 3, 3, 0]
+  "AD Carmelita": {
+    "attack": 1.103,
+    "defense": 1.546
   },
-  "CFR Cluj": {
-    "attack": 1.18,
-    "defense": 0.82,
-    "last_updated": "2026-01-17",
-    "form_last_5": [3, 3, 1, 3, 3]
+  "AGF Aarhus": {
+    "attack": 1.517,
+    "defense": 0.827
+  },
+  "Academia Puerto Cabello": {
+    "attack": 1.128,
+    "defense": 1.374
+  },
+  "Al Ahli Doha": {
+    "attack": 1.326,
+    "defense": 1.0
+  },
+  "Al Arabi": {
+    "attack": 1.604,
+    "defense": 0.742
+  },
+  "Al Arabi Doha": {
+    "attack": 1.738,
+    "defense": 0.693
+  },
+  "Al Fahaheel": {
+    "attack": 1.065,
+    "defense": 1.635
+  },
+  "Al Sadd Doha": {
+    "attack": 1.043,
+    "defense": 1.833
+  },
+  "Al Sailiya": {
+    "attack": 1.175,
+    "defense": 1.321
+  },
+  "Al Sitra U21": {
+    "attack": 1.474,
+    "defense": 0.774
+  },
+  "Arabe Unido": {
+    "attack": 1.218,
+    "defense": 1.025
+  },
+  "Arnett Gardens": {
+    "attack": 1.207,
+    "defense": 1.175
+  },
+  "Atromitos": {
+    "attack": 1.146,
+    "defense": 1.244
+  },
+  "Aveley": {
+    "attack": 1.415,
+    "defense": 0.978
+  },
+  "BST Galaxy": {
+    "attack": 1.313,
+    "defense": 0.872
+  },
+  "Barquisimeto SC": {
+    "attack": 1.055,
+    "defense": 1.676
+  },
+  "Besiktas": {
+    "attack": 1.604,
+    "defense": 0.75
+  },
+  "Blackburn Rovers U21": {
+    "attack": 1.143,
+    "defense": 1.476
+  },
+  "Bodrumspor": {
+    "attack": 1.469,
+    "defense": 0.86
+  },
+  "Botafogo RJ U20": {
+    "attack": 1.141,
+    "defense": 1.399
+  },
+  "Bournemouth": {
+    "attack": 1.146,
+    "defense": 1.333
+  },
+  "Braga U23": {
+    "attack": 1.254,
+    "defense": 1.135
+  },
+  "Brighton": {
+    "attack": 1.4,
+    "defense": 0.921
+  },
+  "CA Penarol": {
+    "attack": 1.129,
+    "defense": 1.321
+  },
+  "Chelsea U21": {
+    "attack": 1.313,
+    "defense": 1.088
+  },
+  "Como": {
+    "attack": 1.218,
+    "defense": 1.025
+  },
+  "Concordia SC": {
+    "attack": 1.022,
+    "defense": 1.77
+  },
+  "Cosenza": {
+    "attack": 1.391,
+    "defense": 0.944
+  },
+  "Cremonese": {
+    "attack": 1.278,
+    "defense": 0.985
+  },
+  "Criciuma": {
+    "attack": 1.695,
+    "defense": 0.645
+  },
+  "Crotone": {
+    "attack": 1.156,
+    "defense": 1.321
+  },
+  "Cucuta Deportivo": {
+    "attack": 1.329,
+    "defense": 0.964
+  },
+  "Deportivo La Guaira": {
+    "attack": 1.428,
+    "defense": 0.881
+  },
+  "Dibba Fujairah": {
+    "attack": 1.049,
+    "defense": 1.75
+  },
+  "Dinamo City Tirana": {
+    "attack": 1.284,
+    "defense": 1.052
+  },
+  "Eibar": {
+    "attack": 1.168,
+    "defense": 1.175
+  },
+  "Elche": {
+    "attack": 1.278,
+    "defense": 1.008
+  },
+  "Enosis Neon Paralimni": {
+    "attack": 1.058,
+    "defense": 1.627
+  },
+  "Enugu Rangers": {
+    "attack": 1.207,
+    "defense": 1.088
+  },
+  "Escorpiones Belen": {
+    "attack": 1.543,
+    "defense": 0.827
+  },
+  "Estoril Praia": {
+    "attack": 1.26,
+    "defense": 1.048
+  },
+  "Estrela Amadora": {
+    "attack": 1.207,
+    "defense": 1.175
+  },
+  "Estudiantes La Plata": {
+    "attack": 1.668,
+    "defense": 0.67
+  },
+  "Falcons": {
+    "attack": 1.238,
+    "defense": 1.042
+  },
+  "Feirense": {
+    "attack": 1.378,
+    "defense": 0.921
+  },
+  "Fjolnir Reykjavik": {
+    "attack": 1.022,
+    "defense": 1.77
+  },
+  "Fortune": {
+    "attack": 1.316,
+    "defense": 0.932
+  },
+  "Fram Reykjavik": {
+    "attack": 1.62,
+    "defense": 0.788
+  },
+  "Gavilanes Matamoros": {
+    "attack": 1.275,
+    "defense": 1.088
+  },
+  "Goztepe": {
+    "attack": 1.378,
+    "defense": 0.886
+  },
+  "Granada": {
+    "attack": 1.293,
+    "defense": 0.971
+  },
+  "Guingamp": {
+    "attack": 1.221,
+    "defense": 1.082
+  },
+  "Hapoel Afula": {
+    "attack": 1.113,
+    "defense": 1.506
+  },
+  "Hapoel Beer Sheva": {
+    "attack": 1.352,
+    "defense": 0.9
+  },
+  "Hapoel Haifa": {
+    "attack": 1.181,
+    "defense": 1.255
+  },
+  "Hapoel Ironi Kiryat Shmona": {
+    "attack": 1.347,
+    "defense": 1.0
+  },
+  "Hapoel Kfar Saba": {
+    "attack": 1.517,
+    "defense": 0.848
+  },
+  "Hapoel Kfar Shalem": {
+    "attack": 1.378,
+    "defense": 0.964
+  },
+  "Hapoel Raanana": {
+    "attack": 1.165,
+    "defense": 1.3
+  },
+  "Hapoel Tel Aviv": {
+    "attack": 1.108,
+    "defense": 1.379
+  },
+  "Herlev IF": {
+    "attack": 1.165,
+    "defense": 1.404
+  },
+  "IR Reykjavik": {
+    "attack": 1.086,
+    "defense": 1.659
+  },
+  "Ibrachina U20": {
+    "attack": 1.148,
+    "defense": 1.356
+  },
+  "Ituzaingo": {
+    "attack": 1.033,
+    "defense": 1.731
+  },
+  "Jong Ajax Amsterdam": {
+    "attack": 1.146,
+    "defense": 1.333
+  },
+  "Jong PSV Eindhoven": {
+    "attack": 1.162,
+    "defense": 1.374
+  },
+  "Jong Utrecht": {
+    "attack": 1.428,
+    "defense": 0.957
+  },
+  "Kafr Qasim": {
+    "attack": 1.095,
+    "defense": 1.43
+  },
+  "Katsina United": {
+    "attack": 1.106,
+    "defense": 1.399
+  },
+  "Kayserispor": {
+    "attack": 1.069,
+    "defense": 1.635
+  },
+  "Kryvbas Kryvyi Rih": {
+    "attack": 1.103,
+    "defense": 1.506
+  },
+  "Kun Khalifat FC": {
+    "attack": 1.235,
+    "defense": 1.057
+  },
+  "Lazio": {
+    "attack": 1.192,
+    "defense": 1.082
+  },
+  "Legia Varsovia": {
+    "attack": 1.421,
+    "defense": 0.944
+  },
+  "Leixoes U23": {
+    "attack": 1.266,
+    "defense": 1.161
+  },
+  "Levadiakos": {
+    "attack": 1.37,
+    "defense": 0.83
+  },
+  "Maccabi Petah Tikva": {
+    "attack": 1.375,
+    "defense": 0.881
+  },
+  "Mamelodi Sundowns": {
+    "attack": 1.753,
+    "defense": 0.623
+  },
+  "Medina United": {
+    "attack": 1.2,
+    "defense": 1.093
+  },
+  "Molynes United": {
+    "attack": 1.238,
+    "defense": 1.153
+  },
+  "Nancy": {
+    "attack": 1.23,
+    "defense": 1.088
+  },
+  "Nottingham Forest U21": {
+    "attack": 1.261,
+    "defense": 1.161
+  },
+  "Omonia Aradippou": {
+    "attack": 1.598,
+    "defense": 0.725
+  },
+  "Once Caldas": {
+    "attack": 1.165,
+    "defense": 1.227
+  },
+  "Orbit College FC": {
+    "attack": 1.012,
+    "defense": 1.856
+  },
+  "PSG U21": {
+    "attack": 1.254,
+    "defense": 1.127
+  },
+  "Palmeiras SP U20": {
+    "attack": 1.415,
+    "defense": 0.927
+  },
+  "Panetolikos": {
+    "attack": 1.06,
+    "defense": 1.42
+  },
+  "Partizani Tirana": {
+    "attack": 1.151,
+    "defense": 1.205
+  },
+  "Petrolul Ploiesti": {
+    "attack": 1.075,
+    "defense": 1.333
+  },
+  "Polissya Zhytomyr": {
+    "attack": 1.156,
+    "defense": 1.365
+  },
+  "Porto B": {
+    "attack": 1.146,
+    "defense": 1.3
+  },
+  "Ports Authority": {
+    "attack": 1.129,
+    "defense": 1.3
+  },
+  "Racing Montevideo": {
+    "attack": 1.326,
+    "defense": 0.932
+  },
+  "Reading U21": {
+    "attack": 1.496,
+    "defense": 0.916
+  },
+  "Rizespor": {
+    "attack": 1.13,
+    "defense": 1.3
+  },
+  "Roda Kerkrade": {
+    "attack": 1.331,
+    "defense": 0.957
+  },
+  "SCU Torreense": {
+    "attack": 1.196,
+    "defense": 1.135
+  },
+  "Samger": {
+    "attack": 1.124,
+    "defense": 1.205
+  },
+  "Santiago FC": {
+    "attack": 1.221,
+    "defense": 1.148
+  },
+  "Sao Paulo U20": {
+    "attack": 1.444,
+    "defense": 0.91
+  },
+  "Sevilla": {
+    "attack": 1.185,
+    "defense": 1.153
+  },
+  "Shabab Al Ahli": {
+    "attack": 1.681,
+    "defense": 0.705
+  },
+  "Sivasspor": {
+    "attack": 1.118,
+    "defense": 1.436
+  },
+  "Sporting Lisabona B": {
+    "attack": 1.266,
+    "defense": 1.033
+  },
+  "Swindon Supermarine": {
+    "attack": 1.335,
+    "defense": 1.033
+  },
+  "Teuta Durres": {
+    "attack": 1.274,
+    "defense": 0.964
+  },
+  "Tivoli Gardens": {
+    "attack": 1.25,
+    "defense": 1.093
+  },
+  "Umecit": {
+    "attack": 1.192,
+    "defense": 1.082
+  },
+  "Umm Al Hassam U21": {
+    "attack": 1.022,
+    "defense": 1.651
+  },
+  "Universidad Central Venezuela": {
+    "attack": 1.632,
+    "defense": 0.719
   },
   "Universitatea Craiova": {
-      "attack": 1.05, 
-      "defense": 1.0, 
-      "last_updated": "2026-01-17"
+    "attack": 1.331,
+    "defense": 0.852
   },
-  "Rapid București": {
-      "attack": 0.98, 
-      "defense": 1.02, 
-      "last_updated": "2026-01-17"
+  "Vanlose IF": {
+    "attack": 1.448,
+    "defense": 0.964
+  },
+  "Verona": {
+    "attack": 1.175,
+    "defense": 1.153
+  },
+  "Vikingur Reykjavik": {
+    "attack": 1.528,
+    "defense": 0.774
+  },
+  "Vllaznia": {
+    "attack": 1.205,
+    "defense": 1.161
+  },
+  "Volos FC": {
+    "attack": 1.34,
+    "defense": 0.921
+  },
+  "Warri Wolves": {
+    "attack": 1.444,
+    "defense": 0.833
+  },
+  "Waterhouse": {
+    "attack": 1.293,
+    "defense": 1.057
+  },
+  "Welling United": {
+    "attack": 1.171,
+    "defense": 1.356
+  },
+  "West Ham U21": {
+    "attack": 1.235,
+    "defense": 1.292
+  },
+  "Westbury United": {
+    "attack": 1.196,
+    "defense": 1.237
   }
 }
