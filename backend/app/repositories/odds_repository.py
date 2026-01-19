@@ -1,6 +1,6 @@
 """Repository for odds data access"""
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from sqlalchemy import func, select, update
@@ -102,7 +102,7 @@ class OddsRepository:
         Returns:
             Number of scrape jobs started within the time window
         """
-        cutoff_time = datetime.utcnow() - timedelta(hours=hours)
+        cutoff_time = datetime.now(timezone.utc) - timedelta(hours=hours)
 
         result = await self.session.execute(
             select(func.count(ScrapeJob.id)).where(ScrapeJob.started_at >= cutoff_time)
@@ -145,7 +145,7 @@ class OddsRepository:
             .where(ScrapeJob.id == job_id)
             .values(
                 status=status,
-                completed_at=datetime.utcnow(),
+                completed_at=datetime.now(timezone.utc),
                 matches_found=matches_found,
                 error_message=error_message,
             )

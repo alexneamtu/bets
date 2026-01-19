@@ -1,6 +1,6 @@
 from typing import List, Optional, Union
 
-from pydantic import field_validator
+from pydantic import field_validator, ConfigDict
 from pydantic_settings import BaseSettings
 
 
@@ -66,13 +66,14 @@ class Settings(BaseSettings):
     playwright_viewport_width: int = 1920
     playwright_viewport_height: int = 1080
 
+    model_config = ConfigDict(
+        env_file=".env",
+        case_sensitive=False,
+    )
+
     def get_user_agents(self) -> List[str]:
         """Parse comma-separated user agents into list"""
         return [ua.strip() for ua in self.scraping_user_agents.split(",")]
-
-    class Config:
-        env_file = ".env"
-        case_sensitive = False
 
 
 settings = Settings()

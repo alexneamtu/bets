@@ -1,6 +1,6 @@
 """Tests for OddsRepository"""
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
@@ -33,7 +33,7 @@ async def test_save_odds_creates_records(test_db):
         league_id=1,
         home_team_id=1,
         away_team_id=2,
-        kickoff=datetime.utcnow(),
+        kickoff=datetime.now(timezone.utc),
         status="scheduled",
     )
     test_db.add(match)
@@ -81,7 +81,7 @@ async def test_get_latest_odds_returns_recent(test_db):
         league_id=1,
         home_team_id=1,
         away_team_id=2,
-        kickoff=datetime.utcnow(),
+        kickoff=datetime.now(timezone.utc),
         status="scheduled",
     )
     test_db.add(match)
@@ -124,7 +124,7 @@ async def test_count_recent_scrapes(test_db):
     repo = OddsRepository(test_db)
 
     # Create scrape jobs at different times
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
 
     # Recent job (within 1 hour)
     recent_job = ScrapeJob(

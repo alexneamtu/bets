@@ -1,6 +1,6 @@
 from typing import Any, Dict, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class Odds(BaseModel):
@@ -9,6 +9,11 @@ class Odds(BaseModel):
     home_win: float = Field(..., alias="1", description="Odds for home win", gt=1.0, lt=100.0)
     draw: float = Field(..., alias="X", description="Odds for draw", gt=1.0, lt=100.0)
     away_win: float = Field(..., alias="2", description="Odds for away win", gt=1.0, lt=100.0)
+
+    model_config = ConfigDict(
+        populate_by_name=True,
+        json_schema_extra={"example": {"1": 2.10, "X": 3.40, "2": 3.20}},
+    )
 
     @field_validator("home_win", "draw", "away_win")
     @classmethod
@@ -19,23 +24,12 @@ class Odds(BaseModel):
             raise ValueError("Odds must be less than 100.0")
         return v
 
-    class Config:
-        populate_by_name = True
-        json_schema_extra = {"example": {"1": 2.10, "X": 3.40, "2": 3.20}}
-
 
 class Match(BaseModel):
     """Match data with odds"""
 
-    id: int = Field(..., gt=0)
-    home_team: str = Field(..., min_length=1, max_length=100)
-    away_team: str = Field(..., min_length=1, max_length=100)
-    odds: Odds
-    kickoff: str
-    league: Optional[str] = "Liga 1"
-
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "id": 1,
                 "home_team": "FCSB",
@@ -45,6 +39,14 @@ class Match(BaseModel):
                 "league": "Liga 1",
             }
         }
+    )
+
+    id: int = Field(..., gt=0)
+    home_team: str = Field(..., min_length=1, max_length=100)
+    away_team: str = Field(..., min_length=1, max_length=100)
+    odds: Odds
+    kickoff: str
+    league: Optional[str] = "Liga 1"
 
 
 class Probabilities(BaseModel):

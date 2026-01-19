@@ -1,6 +1,6 @@
 import time
 import traceback
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, cast
 
 import sentry_sdk
@@ -270,7 +270,7 @@ async def health_check() -> JSONResponse:
     """Comprehensive health check endpoint."""
     health_status = {
         "status": "healthy",
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
         "version": "1.0.0",
         "checks": {},
     }

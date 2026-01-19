@@ -1,5 +1,10 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
+
+
+def utc_now() -> datetime:
+    """Return current UTC time as timezone-aware datetime."""
+    return datetime.now(timezone.utc)
 
 import sqlalchemy as sa
 from sqlalchemy import (
@@ -31,9 +36,9 @@ class League(Base):
     country: Mapped[str] = mapped_column(String(50))
     avg_goals_per_match: Mapped[float] = mapped_column(Numeric(3, 2), default=2.7)
     home_advantage: Mapped[float] = mapped_column(Numeric(3, 2), default=1.3)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+        DateTime, default=utc_now, onupdate=utc_now
     )
 
     teams: Mapped[list["Team"]] = relationship(back_populates="league")
@@ -47,9 +52,9 @@ class Team(Base):
     league_id: Mapped[int] = mapped_column(ForeignKey("leagues.id"))
     attack_rating: Mapped[float] = mapped_column(Numeric(4, 3), default=1.0)
     defense_rating: Mapped[float] = mapped_column(Numeric(4, 3), default=1.0)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+        DateTime, default=utc_now, onupdate=utc_now
     )
 
     league: Mapped["League"] = relationship(back_populates="teams")
@@ -68,9 +73,9 @@ class Match(Base):
     home_goals: Mapped[Optional[int]]
     away_goals: Mapped[Optional[int]]
     status: Mapped[str] = mapped_column(String(20), default="scheduled")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+        DateTime, default=utc_now, onupdate=utc_now
     )
 
     __table_args__ = (
