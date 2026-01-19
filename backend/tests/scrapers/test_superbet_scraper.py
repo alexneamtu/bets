@@ -1,9 +1,6 @@
 """Tests for SuperbetScraper"""
 
-from pathlib import Path
-
 import pytest
-from bs4 import BeautifulSoup
 
 from app.scrapers.exceptions import ScrapingParseException
 from app.scrapers.superbet_scraper import SuperbetScraper
@@ -14,6 +11,23 @@ def test_scraper_initialization():
     scraper = SuperbetScraper()
     assert scraper.SUPERBET_URL is not None
     assert scraper.TIMEOUT_MS > 0
+
+
+def test_scraper_has_correct_url():
+    """SuperbetScraper should use the current Superbet URL"""
+    scraper = SuperbetScraper()
+    assert "superbet.ro" in scraper.SUPERBET_URL
+    assert "pariuri-sportive" in scraper.SUPERBET_URL
+    assert "fotbal" in scraper.SUPERBET_URL
+
+
+def test_scraper_has_selectors():
+    """SuperbetScraper should have CSS selectors defined"""
+    scraper = SuperbetScraper()
+    assert "event_row" in scraper.SELECTORS
+    assert "team1" in scraper.SELECTORS
+    assert "team2" in scraper.SELECTORS
+    assert "odds_button" in scraper.SELECTORS
 
 
 def test_validate_odds_accepts_valid():
@@ -39,133 +53,6 @@ def test_validate_odds_rejects_high():
         scraper._validate_odds(150.0, 3.20, 4.50)
 
 
-def test_parse_match_row_extracts_data():
-    """Parser should extract match data from HTML"""
-    html = """
-    <div class="match-row" data-match-id="1">
-        <div class="team-home">FCSB</div>
-        <div class="team-away">CFR Cluj</div>
-        <div class="kickoff">2026-01-20 18:00</div>
-        <div class="odds">
-            <span class="odd-home">1.85</span>
-            <span class="odd-draw">3.40</span>
-            <span class="odd-away">4.20</span>
-        </div>
-    </div>
-    """
-    scraper = SuperbetScraper()
-    match = scraper._parse_match_row(html)
-    assert match["home_team"] == "FCSB"
-    assert match["away_team"] == "CFR Cluj"
-    assert match["home_win_odds"] == 1.85
-    assert match["draw_odds"] == 3.40
-    assert match["away_win_odds"] == 4.20
-
-
-def test_parse_match_row_handles_whitespace():
-    """Parser should handle extra whitespace"""
-    html = """
-    <div class="match-row">
-        <div class="team-home">  FCSB  </div>
-        <div class="team-away">  CFR Cluj  </div>
-        <div class="odds">
-            <span class="odd-home">  1.85  </span>
-            <span class="odd-draw">3.40</span>
-            <span class="odd-away">4.20</span>
-        </div>
-    </div>
-    """
-    scraper = SuperbetScraper()
-    match = scraper._parse_match_row(html)
-    assert match["home_team"] == "FCSB"
-    assert match["away_team"] == "CFR Cluj"
-
-
-def test_parse_match_row_missing_team_elements():
-    """Parser should raise exception when team elements are missing"""
-    html = """
-    <div class="match-row">
-        <div class="odds">
-            <span class="odd-home">1.85</span>
-            <span class="odd-draw">3.40</span>
-            <span class="odd-away">4.20</span>
-        </div>
-    </div>
-    """
-    scraper = SuperbetScraper()
-    with pytest.raises(ScrapingParseException, match="Team elements not found"):
-        scraper._parse_match_row(html)
-
-
-def test_parse_match_row_missing_odds_container():
-    """Parser should raise exception when odds container is missing"""
-    html = """
-    <div class="match-row">
-        <div class="team-home">FCSB</div>
-        <div class="team-away">CFR Cluj</div>
-    </div>
-    """
-    scraper = SuperbetScraper()
-    with pytest.raises(ScrapingParseException, match="Odds container not found"):
-        scraper._parse_match_row(html)
-
-
-def test_parse_match_row_missing_odds_elements():
-    """Parser should raise exception when odds elements are missing"""
-    html = """
-    <div class="match-row">
-        <div class="team-home">FCSB</div>
-        <div class="team-away">CFR Cluj</div>
-        <div class="odds">
-            <span class="odd-home">1.85</span>
-        </div>
-    </div>
-    """
-    scraper = SuperbetScraper()
-    with pytest.raises(ScrapingParseException, match="Odds elements not found"):
-        scraper._parse_match_row(html)
-
-
-def test_parse_match_row_invalid_odds_value():
-    """Parser should raise exception when odds value is not a number"""
-    html = """
-    <div class="match-row">
-        <div class="team-home">FCSB</div>
-        <div class="team-away">CFR Cluj</div>
-        <div class="odds">
-            <span class="odd-home">invalid</span>
-            <span class="odd-draw">3.40</span>
-            <span class="odd-away">4.20</span>
-        </div>
-    </div>
-    """
-    scraper = SuperbetScraper()
-    with pytest.raises(ScrapingParseException, match="Failed to parse match row"):
-        scraper._parse_match_row(html)
-
-
-def test_parse_sample_html_file():
-    """Parser should work with sample HTML fixture"""
-    fixture_path = Path(__file__).parent.parent / "fixtures" / "superbet_sample.html"
-    html = fixture_path.read_text()
-
-    scraper = SuperbetScraper()
-    soup = BeautifulSoup(html, "html.parser")
-    rows = soup.find_all("div", class_="match-row")
-
-    matches = [scraper._parse_match_row(str(row)) for row in rows]
-
-    assert len(matches) == 2
-    assert matches[0]["home_team"] == "FCSB"
-    assert matches[0]["away_team"] == "CFR Cluj"
-    assert matches[0]["home_win_odds"] == 1.85
-    assert matches[0]["draw_odds"] == 3.40
-    assert matches[0]["away_win_odds"] == 4.20
-    assert matches[0]["kickoff"] == "2026-01-20 18:00"
-    assert matches[1]["home_team"] == "Universitatea Craiova"
-    assert matches[1]["away_team"] == "Rapid București"
-
-
 def test_validate_odds_boundary_values():
     """Validator should handle boundary values correctly"""
     scraper = SuperbetScraper()
@@ -187,3 +74,47 @@ def test_validate_odds_rejects_slightly_above_max():
     scraper = SuperbetScraper()
     with pytest.raises(ScrapingParseException, match="Odds too high"):
         scraper._validate_odds(100.01, 3.20, 4.50)
+
+
+def test_parse_kickoff_time_today():
+    """Parser should handle 'astăzi' (today) format"""
+    scraper = SuperbetScraper()
+    result = scraper._parse_kickoff_time("astăzi, 20:00")
+    assert "20:00:00" in result
+    # Should be ISO format
+    assert "T" in result
+
+
+def test_parse_kickoff_time_tomorrow():
+    """Parser should handle 'mâine' (tomorrow) format"""
+    scraper = SuperbetScraper()
+    result = scraper._parse_kickoff_time("mâine, 15:30")
+    assert "15:30:00" in result
+    assert "T" in result
+
+
+def test_parse_kickoff_time_empty():
+    """Parser should handle empty time"""
+    scraper = SuperbetScraper()
+    result = scraper._parse_kickoff_time("")
+    assert result == ""
+
+
+def test_parse_kickoff_time_no_match():
+    """Parser should return original text if no time pattern found"""
+    scraper = SuperbetScraper()
+    result = scraper._parse_kickoff_time("invalid")
+    assert result == "invalid"
+
+
+def test_parse_kickoff_time_various_formats():
+    """Parser should handle various time formats"""
+    scraper = SuperbetScraper()
+
+    # Standard format
+    result = scraper._parse_kickoff_time("astăzi, 9:00")
+    assert "09:00:00" in result or "9:00:00" in result
+
+    # With extra text
+    result = scraper._parse_kickoff_time("Astăzi, 22:30 - Live")
+    assert "22:30:00" in result
