@@ -141,3 +141,34 @@ class MatchResearch(BaseModel):
     key_factors: list[str] = Field(default_factory=list)
     fetched_at: datetime
     cached: bool = False
+
+
+class ValueBetResponse(BaseModel):
+    """Response model for a value bet."""
+
+    match_id: int
+    home_team: str
+    away_team: str
+    league: str
+    kickoff: str
+    home_odds: float
+    draw_odds: float
+    away_odds: float
+    best_bet: str
+    odds: float
+    edge_percent: float
+    model_probability: float
+    implied_probability: float
+    stake_ron: float
+    potential_win_ron: float
+    news_summary: Optional[str] = None
+    key_factors: Optional[list[str]] = None
+
+
+class ValueBetsResponse(BaseModel):
+    """Response model for value bets endpoint."""
+
+    value_bets: list[ValueBetResponse]
+    total_matches_analyzed: int
+    daily_budget_ron: float
+    min_edge_threshold: float

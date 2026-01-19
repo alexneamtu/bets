@@ -36,7 +36,10 @@ from app.models.match import (
     Prediction,
     Recommendation,
     Sentiment,
+    ValueBetResponse,
+    ValueBetsResponse,
 )
+from app.services.value_filter_service import calculate_potential_win, find_value_bets
 
 # Setup structured logging
 logger = setup_logging(settings.log_level)
@@ -446,6 +449,75 @@ async def get_match_research(
     except Exception as e:
         logger.error(f"Error fetching research for match {match_id}: {e}")
         raise HTTPException(status_code=500, detail="Failed to fetch match research")
+
+
+@app.get("/api/matches/value", response_model=ValueBetsResponse, tags=["Matches"])
+@limiter.limit("10/minute")
+async def get_value_bets(
+    request: Request, _user: Dict[str, Any] = Depends(get_current_user)
+) -> ValueBetsResponse:
+    """Get today's value bets (top 10 matches with edge >= 10%)."""
+    try:
+        # Get matches
+        matches = await get_matches()
+
+        # Convert to dict format for value filter
+        matches_data = []
+        for m in matches:
+            matches_data.append(
+                {
+                    "match_id": m.id,
+                    "home_team": m.home_team,
+                    "away_team": m.away_team,
+                    "league": m.league or "Unknown",
+                    "home_win_odds": m.odds.home_win,
+                    "draw_odds": m.odds.draw,
+                    "away_win_odds": m.odds.away_win,
+                    "kickoff": m.kickoff,
+                }
+            )
+
+        # Find value bets
+        value_bets = find_value_bets(matches_data)
+
+        # Convert to response model
+        response_bets = [
+            ValueBetResponse(
+                match_id=bet.match_id,
+                home_team=bet.home_team,
+                away_team=bet.away_team,
+                league=bet.league,
+                kickoff=(
+                    bet.kickoff.isoformat() if hasattr(bet.kickoff, "isoformat") else str(bet.kickoff)
+                ),
+                home_odds=bet.home_odds,
+                draw_odds=bet.draw_odds,
+                away_odds=bet.away_odds,
+                best_bet=bet.best_bet,
+                odds=bet.odds,
+                edge_percent=bet.edge_percent,
+                model_probability=bet.model_probability,
+                implied_probability=bet.implied_probability,
+                stake_ron=bet.stake_ron,
+                potential_win_ron=calculate_potential_win(bet.stake_ron, bet.odds),
+                news_summary=bet.news_summary,
+                key_factors=bet.key_factors,
+            )
+            for bet in value_bets
+        ]
+
+        return ValueBetsResponse(
+            value_bets=response_bets,
+            total_matches_analyzed=len(matches_data),
+            daily_budget_ron=settings.daily_budget_ron,
+            min_edge_threshold=settings.min_edge_threshold * 100,
+        )
+
+    except Exception as e:
+        logger.error(f"Error fetching value bets: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500, detail="Unable to fetch value bets. Please try again later."
+        )
 
 
 @app.post("/api/jobs/value-bets/trigger", tags=["Jobs"])
