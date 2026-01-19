@@ -1,7 +1,8 @@
 import time
 import traceback
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from typing import Any, Dict, cast
+from typing import Any, AsyncIterator, Dict, cast
 
 import sentry_sdk
 from fastapi import Depends, FastAPI, HTTPException, Path, Request, Response
@@ -23,7 +24,9 @@ from app.adapters.odds_harvester_adapter import get_matches
 from app.adapters.penaltyblog_adapter import predict_match
 from app.auth import get_current_user
 from app.config import settings
+from app.jobs import schedule_daily_value_bets_job, schedule_results_checker_job
 from app.logging_config import setup_logging
+from app.services.scheduler_service import shutdown_scheduler, start_scheduler
 from app.middleware.validation import ValidationMiddleware
 from app.models.match import (
     AnalysisResponse,
@@ -52,6 +55,25 @@ if settings.sentry_dsn:
         before_send=lambda event, hint: event if settings.env == "production" else None,
     )
 
+# Lifespan context manager for startup/shutdown
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Manage application startup and shutdown."""
+    # Startup
+    logger.info("Starting application...")
+
+    # Start scheduler and register jobs
+    schedule_daily_value_bets_job()
+    schedule_results_checker_job()
+    start_scheduler()
+
+    yield
+
+    # Shutdown
+    logger.info("Shutting down application...")
+    shutdown_scheduler()
+
+
 # Module-level cache for match lookup
 _matches_by_id: Dict[int, Match] = {}
 
@@ -78,6 +100,7 @@ limiter = Limiter(key_func=get_remote_address)
 
 app = FastAPI(
     title="Sports Betting Optimizer API",
+    lifespan=lifespan,
     description="""
     API for analyzing football matches using Poisson distribution predictions
     and Expected Value calculations.
@@ -423,6 +446,28 @@ async def get_match_research(
     except Exception as e:
         logger.error(f"Error fetching research for match {match_id}: {e}")
         raise HTTPException(status_code=500, detail="Failed to fetch match research")
+
+
+@app.post("/api/jobs/value-bets/trigger", tags=["Jobs"])
+async def trigger_value_bets_job(
+    _user: Dict[str, Any] = Depends(get_current_user),
+) -> Dict[str, str]:
+    """Manually trigger the daily value bets job."""
+    from app.jobs.daily_value_bets_job import run_daily_value_bets_job
+
+    await run_daily_value_bets_job()
+    return {"status": "completed"}
+
+
+@app.post("/api/jobs/results-checker/trigger", tags=["Jobs"])
+async def trigger_results_checker_job(
+    _user: Dict[str, Any] = Depends(get_current_user),
+) -> Dict[str, str]:
+    """Manually trigger the results checker job."""
+    from app.jobs.results_checker_job import run_results_checker_job
+
+    await run_results_checker_job()
+    return {"status": "completed"}
 
 
 if __name__ == "__main__":
