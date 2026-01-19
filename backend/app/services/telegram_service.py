@@ -135,56 +135,69 @@ class TelegramService:
         """Send daily value bets notification."""
         message = f"<b>🎯 Value Bets ({target_date.strftime('%b %d')})</b>\n"
 
-        # Football section
-        if value_bets:
-            message += "\n<b>⚽ FOOTBALL</b>\n"
+        # Combine football and tennis into unified list
+        # Only include tennis if edge is comparable (>= min football edge or >= 4%)
+        min_edge = min((b.edge_percent for b in value_bets), default=4.0) if value_bets else 4.0
+        min_edge = max(min_edge, 4.0)  # At least 4% edge for tennis
 
-            # Add recommended playable ticket at the top
+        # Create unified bet list with sport indicator
+        unified_bets: list[dict[str, Any]] = []
+
+        for bet in value_bets:
+            unified_bets.append({
+                "sport": "football",
+                "icon": "⚽",
+                "home": bet.home_team,
+                "away": bet.away_team,
+                "bet_code": "1" if bet.best_bet == "Home" else ("2" if bet.best_bet == "Away" else "X"),
+                "odds": bet.odds,
+                "edge": bet.edge_percent,
+                "kickoff": bet.kickoff.strftime("%H:%M") if hasattr(bet.kickoff, "strftime") else "",
+                "news": bet.news_summary,
+                "original": bet,
+            })
+
+        if tennis_value_bets:
+            for tb in tennis_value_bets:
+                if tb.edge_percent >= min_edge:
+                    unified_bets.append({
+                        "sport": "tennis",
+                        "icon": "🎾",
+                        "home": tb.player1,
+                        "away": tb.player2,
+                        "bet_code": "1" if tb.best_bet == "Player 1" else "2",
+                        "odds": tb.odds,
+                        "edge": tb.edge_percent,
+                        "kickoff": "",
+                        "news": None,
+                        "original": tb,
+                    })
+
+        # Sort by edge descending
+        unified_bets.sort(key=lambda x: x["edge"], reverse=True)
+
+        if unified_bets:
+            # Add recommended playable ticket at the top (football only for now)
             ticket_recommendation = _generate_ticket_recommendation(value_bets)
             if ticket_recommendation:
                 message += ticket_recommendation
 
-            # Add separator
+            # Add separator and all bets
             message += "\n" + "─" * 25 + "\n"
+            message += "<b>ALL VALUE BETS</b>\n\n"
 
-            for i, bet in enumerate(value_bets, 1):
-                kickoff_str = bet.kickoff.strftime("%H:%M")
+            for i, bet in enumerate(unified_bets, 1):
+                kickoff_str = f" ({bet['kickoff']})" if bet["kickoff"] else ""
+                message += f"<b>{i}.</b> {bet['icon']} {bet['home']} vs {bet['away']}{kickoff_str}\n"
+                message += f"   {bet['bet_code']} @ {bet['odds']:.2f} | Edge: {bet['edge']:.0f}%\n"
 
-                # Determine bet code
-                if bet.best_bet == "Home":
-                    bet_code = "1"
-                elif bet.best_bet == "Away":
-                    bet_code = "2"
-                else:
-                    bet_code = "X"
-
-                message += f"<b>{i}.</b> {bet.home_team} vs {bet.away_team} ({kickoff_str})\n"
-                message += f"   {bet_code} @ {bet.odds:.2f} | Edge: {bet.edge_percent:.0f}%\n"
-
-                if bet.news_summary:
-                    summary = (
-                        bet.news_summary[:80] + "..."
-                        if len(bet.news_summary) > 80
-                        else bet.news_summary
-                    )
+                if bet["news"]:
+                    summary = bet["news"][:80] + "..." if len(bet["news"]) > 80 else bet["news"]
                     message += f"   <i>{summary}</i>\n"
 
                 message += "\n"
         else:
-            message += "\n<b>⚽ FOOTBALL</b>\nNo football value bets found.\n"
-
-        # Tennis section
-        if tennis_value_bets:
-            message += "\n" + "═" * 25 + "\n"
-            message += "<b>🎾 TENNIS</b>\n\n"
-
-            for i, tennis_bet in enumerate(tennis_value_bets, 1):
-                # Determine bet code
-                bet_code = "1" if tennis_bet.best_bet == "Player 1" else "2"
-
-                message += f"<b>{i}.</b> {tennis_bet.player1} vs {tennis_bet.player2}\n"
-                message += f"   {bet_code} @ {tennis_bet.odds:.2f} | Edge: {tennis_bet.edge_percent:.0f}%\n"
-                message += f"   <i>{tennis_bet.tournament}</i>\n\n"
+            message += "\nNo value bets found today.\n"
 
         # Add yesterday's summary if available
         if yesterday_summary:
