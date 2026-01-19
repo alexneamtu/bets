@@ -122,3 +122,36 @@ class ScrapeJob(Base):
         Index("idx_scrape_jobs_status", "status"),
         Index("idx_scrape_jobs_started_at", "started_at"),
     )
+
+
+class Recommendation(Base):
+    __tablename__ = "recommendations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    date: Mapped[datetime] = mapped_column(DateTime)  # The day this recommendation is for
+    home_team: Mapped[str] = mapped_column(String(100))
+    away_team: Mapped[str] = mapped_column(String(100))
+    league: Mapped[str] = mapped_column(String(100))
+    kickoff: Mapped[datetime] = mapped_column(DateTime)
+    best_bet: Mapped[str] = mapped_column(String(20))  # "Home", "Draw", "Away"
+    odds: Mapped[float] = mapped_column(Numeric(5, 2))
+    edge_percent: Mapped[float] = mapped_column(Numeric(5, 2))
+    model_probability: Mapped[float] = mapped_column(Numeric(5, 4))
+    implied_probability: Mapped[float] = mapped_column(Numeric(5, 4))
+    stake_ron: Mapped[float] = mapped_column(Numeric(6, 2))
+    news_summary: Mapped[Optional[str]] = mapped_column(Text)
+    key_factors: Mapped[Optional[str]] = mapped_column(Text)  # JSON array as string
+
+    # Results (filled after match)
+    home_score: Mapped[Optional[int]] = mapped_column(Integer)
+    away_score: Mapped[Optional[int]] = mapped_column(Integer)
+    outcome: Mapped[Optional[str]] = mapped_column(String(20))  # "won", "lost", "void"
+    profit_ron: Mapped[Optional[float]] = mapped_column(Numeric(8, 2))
+
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    result_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+
+    __table_args__ = (
+        Index("idx_recommendations_date", "date"),
+        Index("idx_recommendations_outcome", "outcome"),
+    )
