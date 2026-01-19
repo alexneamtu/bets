@@ -283,26 +283,57 @@ def calculate_consensus(tips: list[TipsterPrediction]) -> str:
         return f"Mixed opinions ({summary})"
 
 
-async def _search_news(home_team: str, away_team: str) -> list[NewsItem]:
-    """Search for team news using Google Custom Search."""
+async def _search_news(
+    home_team: str, away_team: str
+) -> tuple[list[NewsItem], list[str]]:
+    """
+    Search for team news using Google Custom Search + LLM processing.
+
+    Returns:
+        Tuple of (news_items, key_factors)
+    """
     query = f"{home_team} vs {away_team} injuries lineup news"
 
     results = await _google_search(query)
 
     if not results:
         logger.info(f"No news results for {home_team} vs {away_team}")
-        return []
+        return [], []
 
+    # Try LLM processing first
+    llm_data = await _process_with_llm(results, home_team, away_team, "news")
+
+    if llm_data and "news_items" in llm_data:
+        news_items = []
+        for item in llm_data.get("news_items", []):
+            try:
+                news_items.append(
+                    NewsItem(
+                        headline=item.get("headline", ""),
+                        source=item.get("source", "Unknown"),
+                        url=item.get("url", ""),
+                        sentiment=item.get("sentiment", "neutral"),
+                        category=item.get("category", "general"),
+                    )
+                )
+            except Exception as e:
+                logger.warning(f"Failed to parse LLM news item: {e}")
+                continue
+
+        key_factors = llm_data.get("key_factors", [])
+        if news_items:
+            logger.info(f"LLM extracted {len(news_items)} news items")
+            return news_items, key_factors
+
+    # Fallback to keyword-based extraction
+    logger.info("Falling back to keyword-based news extraction")
     news_items = []
     for item in results:
         title = item.get("title", "")
         link = item.get("link", "")
         snippet = item.get("snippet", "")
 
-        # Combine title and snippet for better categorization
         full_text = f"{title} {snippet}"
-
-        # Clean headline - remove source suffix if present
         headline = title.split(" - ")[0] if " - " in title else title
 
         news_items.append(
@@ -315,7 +346,76 @@ async def _search_news(home_team: str, away_team: str) -> list[NewsItem]:
             )
         )
 
-    return news_items
+    return news_items, []
+
+
+async def _search_tips(home_team: str, away_team: str) -> list[TipsterPrediction]:
+    """Search for betting tips using Google Custom Search + LLM processing."""
+    query = f"{home_team} {away_team} betting tips predictions"
+
+    results = await _google_search(query)
+
+    if not results:
+        logger.info(f"No tips results for {home_team} vs {away_team}")
+        return []
+
+    # Try LLM processing first
+    llm_data = await _process_with_llm(results, home_team, away_team, "tips")
+
+    if llm_data and "predictions" in llm_data:
+        tips = []
+        for item in llm_data.get("predictions", []):
+            try:
+                tips.append(
+                    TipsterPrediction(
+                        source=item.get("source", "Unknown"),
+                        prediction=item.get("prediction", ""),
+                        confidence=item.get("confidence", "medium"),
+                        reasoning=item.get("reasoning", ""),
+                    )
+                )
+            except Exception as e:
+                logger.warning(f"Failed to parse LLM tip: {e}")
+                continue
+
+        if tips:
+            logger.info(f"LLM extracted {len(tips)} predictions")
+            return tips
+
+    # Fallback to basic extraction (limited without LLM)
+    logger.info("Falling back to basic tips extraction")
+    tips = []
+    for item in results:
+        title = item.get("title", "")
+        link = item.get("link", "")
+        snippet = item.get("snippet", "")
+
+        full_text = f"{title} {snippet}".lower()
+
+        # Simple pattern matching for predictions
+        prediction = None
+        if "home win" in full_text or "back the home" in full_text:
+            prediction = "Home Win"
+        elif "away win" in full_text or "back the away" in full_text:
+            prediction = "Away Win"
+        elif "draw" in full_text:
+            prediction = "Draw"
+        elif "over 2.5" in full_text:
+            prediction = "Over 2.5"
+        elif "under 2.5" in full_text:
+            prediction = "Under 2.5"
+
+        if prediction:
+            tips.append(
+                TipsterPrediction(
+                    source=_extract_source_name(link),
+                    prediction=prediction,
+                    confidence="medium",
+                    reasoning=snippet[:150] + "..." if len(snippet) > 150 else snippet,
+                )
+            )
+
+    return tips
 
 
 def _generate_mock_news(home_team: str, away_team: str) -> list[NewsItem]:
