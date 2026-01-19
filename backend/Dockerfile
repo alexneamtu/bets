@@ -4,6 +4,9 @@ FROM python:3.12-slim
 # Set working directory
 WORKDIR /app
 
+# Set Playwright browsers path to a shared location
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
+
 # Install base dependencies
 RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
 
@@ -14,7 +17,7 @@ COPY requirements.txt .
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -r requirements.txt
 
-# Install Playwright system dependencies and browsers
+# Install Playwright system dependencies and browsers to shared path
 RUN playwright install-deps chromium && playwright install chromium
 
 # Copy application code
@@ -27,7 +30,7 @@ COPY alembic.ini ./
 # Create non-root user and give ownership
 RUN useradd -m -u 1000 appuser \
     && chown -R appuser:appuser /app \
-    && chown -R appuser:appuser /root/.cache/ms-playwright || true
+    && chown -R appuser:appuser /opt/playwright
 USER appuser
 
 # Expose port
