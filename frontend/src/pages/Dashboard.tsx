@@ -17,7 +17,7 @@ function Dashboard() {
       setMatches(data);
     } catch (err) {
       setError(
-        "Failed to load matches. Make sure the backend server is running on http://localhost:8000",
+        "Failed to load matches. Make sure the backend server is running.",
       );
       console.error("Error loading matches:", err);
     } finally {
@@ -34,8 +34,8 @@ function Dashboard() {
       <header className="mb-4">
         <h1 className="display-4">Sports Betting Optimizer</h1>
         <p className="lead text-muted">
-          Poisson-based predictions with Expected Value analysis for Romanian
-          Liga 1
+          Statistical predictions with Expected Value analysis for football and
+          tennis matches worldwide
         </p>
         <button
           className="btn btn-outline-primary"
