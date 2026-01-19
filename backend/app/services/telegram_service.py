@@ -1,6 +1,7 @@
 """Service for sending Telegram notifications."""
 
 import logging
+import math
 from datetime import date
 from typing import Any, Optional
 
@@ -8,9 +9,69 @@ from telegram import Bot
 from telegram.error import TelegramError
 
 from app.config import settings
-from app.services.value_filter_service import ValueBet, calculate_potential_win
+from app.services.value_filter_service import ValueBet
 
 logger = logging.getLogger(__name__)
+
+
+def _calculate_combinations(n: int, k: int) -> int:
+    """Calculate n choose k (combinations)."""
+    if k > n or k < 0:
+        return 0
+    return math.factorial(n) // (math.factorial(k) * math.factorial(n - k))
+
+
+def _generate_ticket_recommendation(value_bets: list[ValueBet]) -> str:
+    """Generate a playable ticket recommendation from value bets."""
+    if len(value_bets) < 2:
+        return ""
+
+    # Sort by edge (highest confidence first)
+    sorted_bets = sorted(value_bets, key=lambda x: x.edge_percent, reverse=True)
+
+    # Take top 3 for recommended accumulator
+    top_picks = sorted_bets[:3]
+    combined_odds = 1.0
+    for bet in top_picks:
+        combined_odds *= bet.odds
+
+    # Calculate stake and potential win
+    ticket_stake = 20  # Fixed stake for recommended ticket
+    potential_win = ticket_stake * combined_odds
+
+    # Build ticket message
+    ticket = "\n<b>🎫 RECOMMENDED TICKET</b>\n"
+    ticket += "<i>Top 3 Accumulator (best win chance)</i>\n"
+    ticket += "─" * 25 + "\n"
+
+    for i, bet in enumerate(top_picks, 1):
+        # Determine bet type for Superbet format
+        if bet.best_bet == "Home":
+            bet_code = "1"
+        elif bet.best_bet == "Away":
+            bet_code = "2"
+        else:
+            bet_code = "X"
+
+        ticket += f"  {bet.home_team} vs {bet.away_team}\n"
+        ticket += f"  ➤ <b>{bet_code}</b> @ {bet.odds:.2f} (edge: {bet.edge_percent:.0f}%)\n"
+
+    ticket += "─" * 25 + "\n"
+    ticket += f"<b>Combined odds:</b> {combined_odds:.2f}\n"
+    ticket += f"<b>Stake:</b> {ticket_stake} RON → <b>Win: {potential_win:.0f} RON</b>\n"
+
+    # Add system bet suggestion if 5+ bets
+    if len(sorted_bets) >= 5:
+        # Calculate 2/5 system (10 combinations)
+        num_combos = _calculate_combinations(5, 2)
+        system_stake_per_combo = 5
+        total_system_stake = system_stake_per_combo * num_combos
+
+        ticket += "\n<b>📊 ALTERNATIVE: 2/5 System</b>\n"
+        ticket += "<i>Win if ANY 2 of top 5 picks hit</i>\n"
+        ticket += f"Stake: {total_system_stake} RON ({num_combos} combos × {system_stake_per_combo} RON)\n"
+
+    return ticket
 
 
 class TelegramService:
@@ -46,35 +107,41 @@ class TelegramService:
     ) -> bool:
         """Send daily value bets notification."""
         if not value_bets:
-            message = f"<b>Value Bets ({target_date.strftime('%b %d')})</b>\n\n"
+            message = f"<b>⚽ Value Bets ({target_date.strftime('%b %d')})</b>\n\n"
             message += "No value bets found today."
         else:
-            total_budget = sum(bet.stake_ron for bet in value_bets)
-            message = (
-                f"<b>Value Bets ({target_date.strftime('%b %d')})</b> "
-                f"- Budget: {total_budget:.0f} RON\n\n"
-            )
+            message = f"<b>⚽ Value Bets ({target_date.strftime('%b %d')})</b>\n"
+
+            # Add recommended playable ticket at the top
+            ticket_recommendation = _generate_ticket_recommendation(value_bets)
+            if ticket_recommendation:
+                message += ticket_recommendation
+
+            # Add separator
+            message += "\n" + "═" * 25 + "\n"
+            message += "<b>📋 ALL VALUE BETS</b>\n\n"
 
             for i, bet in enumerate(value_bets, 1):
                 kickoff_str = bet.kickoff.strftime("%H:%M")
-                potential_win = calculate_potential_win(bet.stake_ron, bet.odds)
 
-                message += f"<b>{i}. {bet.home_team} vs {bet.away_team}</b> ({kickoff_str})\n"
-                message += f"{bet.best_bet} @ {bet.odds:.2f} | Edge: {bet.edge_percent:.1f}%\n"
-                message += f"Stake: {bet.stake_ron:.0f} RON -> Win: {potential_win:.0f} RON\n"
+                # Determine bet code
+                if bet.best_bet == "Home":
+                    bet_code = "1"
+                elif bet.best_bet == "Away":
+                    bet_code = "2"
+                else:
+                    bet_code = "X"
+
+                message += f"<b>{i}.</b> {bet.home_team} vs {bet.away_team} ({kickoff_str})\n"
+                message += f"   {bet_code} @ {bet.odds:.2f} | Edge: {bet.edge_percent:.0f}%\n"
 
                 if bet.news_summary:
-                    # Truncate long summaries
                     summary = (
-                        bet.news_summary[:100] + "..."
-                        if len(bet.news_summary) > 100
+                        bet.news_summary[:80] + "..."
+                        if len(bet.news_summary) > 80
                         else bet.news_summary
                     )
-                    message += f"Info: {summary}\n"
-                elif bet.key_factors:
-                    factor = bet.key_factors[0] if bet.key_factors else ""
-                    if factor:
-                        message += f"Info: {factor}\n"
+                    message += f"   <i>{summary}</i>\n"
 
                 message += "\n"
 
@@ -84,7 +151,7 @@ class TelegramService:
             total = yesterday_summary.get("total", 0)
             profit = yesterday_summary.get("profit_ron", 0)
             sign = "+" if profit >= 0 else ""
-            message += f"Yesterday: {won}/{total} won ({sign}{profit:.0f} RON)"
+            message += f"\n📈 Yesterday: {won}/{total} won ({sign}{profit:.0f} RON)"
 
         return await self.send_message(message)
 
@@ -95,11 +162,15 @@ class TelegramService:
         monthly_profit: float,
     ) -> bool:
         """Send daily results summary notification."""
-        message = f"<b>Results ({target_date.strftime('%b %d')})</b>\n\n"
+        message = f"<b>📊 Results ({target_date.strftime('%b %d')})</b>\n\n"
 
         total_profit = 0.0
         won_count = 0
         total_count = len(results)
+
+        # Track top 3 for ticket analysis (sorted by edge in original order)
+        results_by_edge = sorted(results, key=lambda x: x.get("edge_percent", 0), reverse=True)
+        top3_results = results_by_edge[:3] if len(results_by_edge) >= 3 else results_by_edge
 
         for result in results:
             outcome = result.get("outcome", "")
@@ -115,27 +186,93 @@ class TelegramService:
 
             if outcome == "won":
                 won_count += 1
-                emoji = "[W]"
+                emoji = "✅"
                 profit_str = f"+{profit:.0f} RON"
             elif outcome == "lost":
-                emoji = "[L]"
+                emoji = "❌"
                 profit_str = f"{profit:.0f} RON"
             else:
-                emoji = "[-]"
+                emoji = "⏸️"
                 profit_str = "void"
 
-            message += (
-                f"{emoji} {home_team} {home_score}-{away_score} {away_team} "
-                f"({best_bet} @ {odds:.2f})\n"
-            )
-            message += f"   {profit_str}\n\n"
+            # Determine bet code
+            if best_bet == "Home":
+                bet_code = "1"
+            elif best_bet == "Away":
+                bet_code = "2"
+            else:
+                bet_code = "X"
 
-        # Summary
+            message += (
+                f"{emoji} {home_team} {home_score}-{away_score} {away_team}\n"
+                f"   {bet_code} @ {odds:.2f} | {profit_str}\n\n"
+            )
+
+        # Calculate ticket performance
+        message += "─" * 25 + "\n"
+        message += "<b>🎫 TICKET RESULTS</b>\n\n"
+
+        # Top 3 Accumulator analysis
+        top3_won = sum(1 for r in top3_results if r.get("outcome") == "won")
+        top3_all_won = top3_won == len(top3_results) and len(top3_results) == 3
+
+        if len(top3_results) >= 3:
+            combined_odds = 1.0
+            for r in top3_results:
+                combined_odds *= r.get("odds", 1)
+
+            ticket_stake = 20
+            if top3_all_won:
+                ticket_profit = ticket_stake * combined_odds - ticket_stake
+                message += "<b>Top 3 Accumulator:</b> ✅ WON!\n"
+                message += f"   {top3_won}/3 correct @ {combined_odds:.2f}\n"
+                message += f"   <b>+{ticket_profit:.0f} RON profit!</b>\n\n"
+            else:
+                message += "<b>Top 3 Accumulator:</b> ❌ Lost\n"
+                message += f"   {top3_won}/3 correct @ {combined_odds:.2f}\n"
+                message += f"   -{ticket_stake} RON\n\n"
+
+        # 2/5 System analysis (if we had 5+ bets)
+        if len(results_by_edge) >= 5:
+            top5_results = results_by_edge[:5]
+            top5_won = sum(1 for r in top5_results if r.get("outcome") == "won")
+
+            num_combos = _calculate_combinations(5, 2)
+            system_stake_per_combo = 5
+            total_system_stake = system_stake_per_combo * num_combos
+
+            if top5_won >= 2:
+                # Calculate winning combinations
+                winning_combos = _calculate_combinations(top5_won, 2)
+                # Estimate payout (simplified - uses average of winning odds)
+                winning_bets = [r for r in top5_results if r.get("outcome") == "won"]
+                if len(winning_bets) >= 2:
+                    # Calculate actual payout for all winning 2-combos
+                    system_payout = 0.0
+                    for i in range(len(winning_bets)):
+                        for j in range(i + 1, len(winning_bets)):
+                            combo_odds = winning_bets[i].get("odds", 1) * winning_bets[j].get(
+                                "odds", 1
+                            )
+                            system_payout += system_stake_per_combo * combo_odds
+
+                    system_profit = system_payout - total_system_stake
+                    sign = "+" if system_profit >= 0 else ""
+                    message += f"<b>2/5 System:</b> ✅ {top5_won}/5 correct\n"
+                    message += f"   {winning_combos} winning combos\n"
+                    message += f"   <b>{sign}{system_profit:.0f} RON</b>\n\n"
+            else:
+                message += f"<b>2/5 System:</b> ❌ {top5_won}/5 correct\n"
+                message += "   Need 2+ to win\n"
+                message += f"   -{total_system_stake} RON\n\n"
+
+        # Overall Summary
+        message += "─" * 25 + "\n"
         win_rate = (won_count / total_count * 100) if total_count > 0 else 0
         sign = "+" if total_profit >= 0 else ""
         monthly_sign = "+" if monthly_profit >= 0 else ""
 
-        message += f"<b>Record:</b> {won_count}/{total_count} ({win_rate:.0f}%)\n"
+        message += f"<b>Singles:</b> {won_count}/{total_count} ({win_rate:.0f}%)\n"
         message += f"<b>Day P/L:</b> {sign}{total_profit:.0f} RON\n"
         message += f"<b>Month P/L:</b> {monthly_sign}{monthly_profit:.0f} RON"
 
