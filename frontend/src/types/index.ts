@@ -81,3 +81,31 @@ export interface MatchResearch {
   fetched_at: string;
   cached: boolean;
 }
+
+// Value Bet types
+export interface ValueBet {
+  match_id: number;
+  home_team: string;
+  away_team: string;
+  league: string;
+  kickoff: string;
+  home_odds: number;
+  draw_odds: number;
+  away_odds: number;
+  best_bet: "Home" | "Draw" | "Away";
+  odds: number;
+  edge_percent: number;
+  model_probability: number;
+  implied_probability: number;
+  stake_ron: number;
+  potential_win_ron: number;
+  news_summary?: string;
+  key_factors?: string[];
+}
+
+export interface ValueBetsResponse {
+  value_bets: ValueBet[];
+  total_matches_analyzed: number;
+  daily_budget_ron: number;
+  min_edge_threshold: number;
+}
