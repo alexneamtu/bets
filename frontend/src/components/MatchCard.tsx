@@ -8,6 +8,11 @@ interface MatchCardProps {
   match: Match;
 }
 
+const SPORT_ICONS: Record<string, string> = {
+  football: "⚽",
+  tennis: "🎾",
+};
+
 // Cache analysis results in localStorage
 const ANALYSIS_CACHE_KEY = "match_analysis_cache";
 
@@ -41,6 +46,8 @@ function MatchCard({ match }: MatchCardProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showAnalysis, setShowAnalysis] = useState(false);
+
+  const sportIcon = SPORT_ICONS[match.sport || "football"] || "🏆";
 
   // Load cached analysis on mount
   useEffect(() => {
@@ -128,7 +135,7 @@ function MatchCard({ match }: MatchCardProps) {
                 <time dateTime={match.kickoff}>
                   {formatKickoff(match.kickoff)}
                 </time>{" "}
-                • {match.league}
+                • {sportIcon} {match.league}
               </small>
             </div>
 

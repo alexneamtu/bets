@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { fetchValueBets, fetchMatches, fetchTicketResults, triggerScraper, getJobStatus } from "../services/api";
 import ValueBetCard from "../components/ValueBetCard";
 import MatchCard from "../components/MatchCard";
@@ -62,8 +62,17 @@ function TicketCard({ ticket, title }: { ticket: TicketRecommendation; title: st
   );
 }
 
+type SportFilter = "all" | "football" | "tennis";
+
+const SPORT_ICONS: Record<SportFilter, string> = {
+  all: "🏆",
+  football: "⚽",
+  tennis: "🎾",
+};
+
 function ValueBets() {
   const [activeTab, setActiveTab] = useState<TabType>("value");
+  const [sportFilter, setSportFilter] = useState<SportFilter>("all");
   const [valueBets, setValueBets] = useState<ValueBet[]>([]);
   const [allMatches, setAllMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(true);
@@ -77,9 +86,37 @@ function ValueBets() {
   const [scrapingProgress, setScrapingProgress] = useState(0);
   const [scrapingMessage, setScrapingMessage] = useState("");
 
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [valueResponse, matchesResponse, resultsResponse] = await Promise.all([
+        fetchValueBets(sportFilter),
+        fetchMatches(sportFilter),
+        fetchTicketResults().catch(() => ({ results: [], stats: null })),
+      ]);
+      setValueBets(valueResponse.value_bets);
+      setAllMatches(matchesResponse);
+      setStats({
+        totalAnalyzed: valueResponse.total_matches_analyzed,
+        budget: valueResponse.daily_budget_ron,
+        threshold: valueResponse.min_edge_threshold,
+      });
+      setRecommendedTicket(valueResponse.recommended_ticket || null);
+      setAlternativeTicket(valueResponse.alternative_ticket || null);
+      setTicketResults(resultsResponse.results || []);
+      setTicketStats(resultsResponse.stats || null);
+    } catch (err) {
+      setError("Failed to load data. Make sure the backend server is running.");
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [sportFilter]);
+
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
 
   const handleRunScraper = async () => {
     setScraping(true);
@@ -135,34 +172,6 @@ function ValueBets() {
     }
   };
 
-  const loadData = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [valueResponse, matchesResponse, resultsResponse] = await Promise.all([
-        fetchValueBets(),
-        fetchMatches(),
-        fetchTicketResults().catch(() => ({ results: [], stats: null })),
-      ]);
-      setValueBets(valueResponse.value_bets);
-      setAllMatches(matchesResponse);
-      setStats({
-        totalAnalyzed: valueResponse.total_matches_analyzed,
-        budget: valueResponse.daily_budget_ron,
-        threshold: valueResponse.min_edge_threshold,
-      });
-      setRecommendedTicket(valueResponse.recommended_ticket || null);
-      setAlternativeTicket(valueResponse.alternative_ticket || null);
-      setTicketResults(resultsResponse.results || []);
-      setTicketStats(resultsResponse.stats || null);
-    } catch (err) {
-      setError("Failed to load data. Make sure the backend server is running.");
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="container py-4">
@@ -193,6 +202,19 @@ function ValueBets() {
           <p className="lead text-muted mb-0">
             Top betting opportunities with positive expected value
           </p>
+          {/* Sport Filter */}
+          <div className="btn-group mt-2" role="group" aria-label="Sport filter">
+            {(["all", "football", "tennis"] as SportFilter[]).map((sport) => (
+              <button
+                key={sport}
+                type="button"
+                className={`btn ${sportFilter === sport ? "btn-primary" : "btn-outline-primary"}`}
+                onClick={() => setSportFilter(sport)}
+              >
+                {SPORT_ICONS[sport]} {sport.charAt(0).toUpperCase() + sport.slice(1)}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="d-flex flex-column align-items-end">
           <button
