@@ -35,6 +35,8 @@ from app.models.match import (
     Prediction,
     Recommendation,
     Sentiment,
+    TicketRecommendation,
+    TicketSelection,
     ValueBetResponse,
     ValueBetsResponse,
 )
@@ -399,7 +401,9 @@ async def analyze_match(
                 "confidence": (
                     "high"
                     if ev_data["ev"] > settings.confidence_threshold_high
-                    else "medium" if ev_data["ev"] > settings.confidence_threshold_medium else "low"
+                    else "medium"
+                    if ev_data["ev"] > settings.confidence_threshold_medium
+                    else "low"
                 ),
             }
 
@@ -450,6 +454,82 @@ async def get_match_research(
     except Exception as e:
         logger.error(f"Error fetching research for match {match_id}: {e}")
         raise HTTPException(status_code=500, detail="Failed to fetch match research")
+
+
+def _generate_ticket_recommendations(
+    value_bets: list[ValueBetResponse],
+) -> tuple[TicketRecommendation | None, TicketRecommendation | None]:
+    """Generate recommended tickets from value bets."""
+    if len(value_bets) < 2:
+        return None, None
+
+    # Sort by edge (highest confidence first)
+    sorted_bets = sorted(value_bets, key=lambda x: x.edge_percent, reverse=True)
+
+    # Top 3 Accumulator
+    top3 = sorted_bets[:3]
+    combined_odds = 1.0
+    for bet in top3:
+        combined_odds *= bet.odds
+
+    def _bet_code(best_bet: str) -> str:
+        if best_bet == "Home":
+            return "1"
+        elif best_bet == "Away":
+            return "2"
+        return "X"
+
+    ticket_stake = 20.0
+    main_ticket = TicketRecommendation(
+        ticket_type="accumulator",
+        selections=[
+            TicketSelection(
+                home_team=bet.home_team,
+                away_team=bet.away_team,
+                bet_code=_bet_code(bet.best_bet),
+                odds=bet.odds,
+                edge_percent=bet.edge_percent,
+            )
+            for bet in top3
+        ],
+        combined_odds=round(combined_odds, 2),
+        stake_ron=ticket_stake,
+        potential_win_ron=round(ticket_stake * combined_odds, 2),
+        description="Top 3 Accumulator",
+    )
+
+    # 2/5 System alternative (if 5+ bets)
+    alt_ticket = None
+    if len(sorted_bets) >= 5:
+        top5 = sorted_bets[:5]
+        # 2/5 system = C(5,2) = 10 combinations
+        num_combos = 10
+        system_stake_per_combo = 5.0
+        total_system_stake = system_stake_per_combo * num_combos
+
+        # Estimated avg combined odds for 2-fold combos
+        avg_odds = sum(b.odds for b in top5) / len(top5)
+        estimated_combo_odds = avg_odds * avg_odds
+
+        alt_ticket = TicketRecommendation(
+            ticket_type="system",
+            selections=[
+                TicketSelection(
+                    home_team=bet.home_team,
+                    away_team=bet.away_team,
+                    bet_code=_bet_code(bet.best_bet),
+                    odds=bet.odds,
+                    edge_percent=bet.edge_percent,
+                )
+                for bet in top5
+            ],
+            combined_odds=round(estimated_combo_odds, 2),
+            stake_ron=total_system_stake,
+            potential_win_ron=round(system_stake_per_combo * estimated_combo_odds * num_combos, 2),
+            description="2/5 System (win if any 2 hit)",
+        )
+
+    return main_ticket, alt_ticket
 
 
 @app.get("/api/matches/value", response_model=ValueBetsResponse, tags=["Matches"])
@@ -509,11 +589,16 @@ async def get_value_bets(
             for bet in value_bets
         ]
 
+        # Generate ticket recommendations
+        main_ticket, alt_ticket = _generate_ticket_recommendations(response_bets)
+
         return ValueBetsResponse(
             value_bets=response_bets,
             total_matches_analyzed=len(matches_data),
             daily_budget_ron=settings.daily_budget_ron,
             min_edge_threshold=settings.min_edge_threshold * 100,
+            recommended_ticket=main_ticket,
+            alternative_ticket=alt_ticket,
         )
 
     except Exception as e:
@@ -543,6 +628,25 @@ async def trigger_results_checker_job(
 
     await run_results_checker_job()
     return {"status": "completed"}
+
+
+@app.get("/api/tickets/results", tags=["Tickets"])
+@limiter.limit("30/minute")
+async def get_ticket_results_history(
+    request: Request,
+    _user: Dict[str, Any] = Depends(get_current_user),
+    limit: int = 30,
+) -> Dict[str, Any]:
+    """Get historical ticket results and statistics."""
+    from app.services.ticket_results_service import get_ticket_results, get_ticket_stats
+
+    results = get_ticket_results(limit=limit)
+    stats = get_ticket_stats()
+
+    return {
+        "results": [r.model_dump() for r in results],
+        "stats": stats,
+    }
 
 
 if __name__ == "__main__":

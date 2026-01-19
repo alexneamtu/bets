@@ -165,6 +165,40 @@ class ValueBetResponse(BaseModel):
     key_factors: Optional[list[str]] = None
 
 
+class TicketSelection(BaseModel):
+    """A single selection in a ticket."""
+
+    home_team: str
+    away_team: str
+    bet_code: str  # "1", "X", or "2"
+    odds: float
+    edge_percent: float
+
+
+class TicketRecommendation(BaseModel):
+    """Recommended playable ticket."""
+
+    ticket_type: str  # "accumulator" or "system"
+    selections: list[TicketSelection]
+    combined_odds: float
+    stake_ron: float
+    potential_win_ron: float
+    description: str  # e.g., "Top 3 Accumulator" or "2/5 System"
+
+
+class TicketResult(BaseModel):
+    """Historical ticket result."""
+
+    date: str
+    ticket_type: str
+    selections_won: int
+    selections_total: int
+    combined_odds: float
+    stake_ron: float
+    profit_ron: float
+    won: bool
+
+
 class ValueBetsResponse(BaseModel):
     """Response model for value bets endpoint."""
 
@@ -172,3 +206,5 @@ class ValueBetsResponse(BaseModel):
     total_matches_analyzed: int
     daily_budget_ron: float
     min_edge_threshold: float
+    recommended_ticket: Optional[TicketRecommendation] = None
+    alternative_ticket: Optional[TicketRecommendation] = None

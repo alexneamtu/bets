@@ -1,10 +1,66 @@
 import { useEffect, useState } from "react";
-import { fetchValueBets, fetchMatches } from "../services/api";
+import { fetchValueBets, fetchMatches, fetchTicketResults } from "../services/api";
 import ValueBetCard from "../components/ValueBetCard";
 import MatchCard from "../components/MatchCard";
-import type { ValueBet, Match } from "../types";
+import type { ValueBet, Match, TicketRecommendation, TicketResult, TicketStats } from "../types";
 
-type TabType = "value" | "all";
+type TabType = "value" | "all" | "history";
+
+// Ticket recommendation component
+function TicketCard({ ticket, title }: { ticket: TicketRecommendation; title: string }) {
+  return (
+    <div className="card border-success mb-4">
+      <div className="card-header bg-success text-white">
+        <strong>{title}</strong>
+        <span className="badge bg-light text-success ms-2">{ticket.description}</span>
+      </div>
+      <div className="card-body">
+        <div className="table-responsive">
+          <table className="table table-sm mb-3">
+            <thead>
+              <tr>
+                <th>Match</th>
+                <th>Bet</th>
+                <th>Odds</th>
+                <th>Edge</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ticket.selections.map((sel, idx) => (
+                <tr key={idx}>
+                  <td>
+                    <small>{sel.home_team} vs {sel.away_team}</small>
+                  </td>
+                  <td>
+                    <span className="badge bg-primary">{sel.bet_code}</span>
+                  </td>
+                  <td>{sel.odds.toFixed(2)}</td>
+                  <td>
+                    <span className="text-success">{sel.edge_percent.toFixed(0)}%</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="row text-center">
+          <div className="col">
+            <small className="text-muted">Combined Odds</small>
+            <div className="fw-bold">{ticket.combined_odds.toFixed(2)}</div>
+          </div>
+          <div className="col">
+            <small className="text-muted">Stake</small>
+            <div className="fw-bold">{ticket.stake_ron} RON</div>
+          </div>
+          <div className="col">
+            <small className="text-muted">Potential Win</small>
+            <div className="fw-bold text-success">{ticket.potential_win_ron.toFixed(0)} RON</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function ValueBets() {
   const [activeTab, setActiveTab] = useState<TabType>("value");
@@ -13,6 +69,10 @@ function ValueBets() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [stats, setStats] = useState({ totalAnalyzed: 0, budget: 0, threshold: 0 });
+  const [recommendedTicket, setRecommendedTicket] = useState<TicketRecommendation | null>(null);
+  const [alternativeTicket, setAlternativeTicket] = useState<TicketRecommendation | null>(null);
+  const [ticketResults, setTicketResults] = useState<TicketResult[]>([]);
+  const [ticketStats, setTicketStats] = useState<TicketStats | null>(null);
 
   useEffect(() => {
     loadData();
@@ -22,9 +82,10 @@ function ValueBets() {
     setLoading(true);
     setError(null);
     try {
-      const [valueResponse, matchesResponse] = await Promise.all([
+      const [valueResponse, matchesResponse, resultsResponse] = await Promise.all([
         fetchValueBets(),
         fetchMatches(),
+        fetchTicketResults().catch(() => ({ results: [], stats: null })),
       ]);
       setValueBets(valueResponse.value_bets);
       setAllMatches(matchesResponse);
@@ -33,6 +94,10 @@ function ValueBets() {
         budget: valueResponse.daily_budget_ron,
         threshold: valueResponse.min_edge_threshold,
       });
+      setRecommendedTicket(valueResponse.recommended_ticket || null);
+      setAlternativeTicket(valueResponse.alternative_ticket || null);
+      setTicketResults(resultsResponse.results || []);
+      setTicketStats(resultsResponse.stats || null);
     } catch (err) {
       setError("Failed to load data. Make sure the backend server is running.");
       console.error(err);
@@ -90,6 +155,14 @@ function ValueBets() {
             All Matches ({allMatches.length})
           </button>
         </li>
+        <li className="nav-item">
+          <button
+            className={`nav-link ${activeTab === "history" ? "active" : ""}`}
+            onClick={() => setActiveTab("history")}
+          >
+            Ticket History ({ticketResults.length})
+          </button>
+        </li>
       </ul>
 
       {/* Stats bar for value bets tab */}
@@ -106,6 +179,27 @@ function ValueBets() {
       {/* Content */}
       {activeTab === "value" ? (
         <div>
+          {/* Recommended Tickets */}
+          {(recommendedTicket || alternativeTicket) && (
+            <div className="mb-4">
+              <h5 className="mb-3">Recommended Tickets</h5>
+              <div className="row">
+                {recommendedTicket && (
+                  <div className="col-md-6">
+                    <TicketCard ticket={recommendedTicket} title="Best Chance" />
+                  </div>
+                )}
+                {alternativeTicket && (
+                  <div className="col-md-6">
+                    <TicketCard ticket={alternativeTicket} title="Alternative" />
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* All Value Bets */}
+          <h5 className="mb-3">All Value Bets</h5>
           {valueBets.length === 0 ? (
             <div className="text-center text-muted py-5">
               <h5>No value bets found today</h5>
@@ -121,11 +215,120 @@ function ValueBets() {
             </div>
           )}
         </div>
-      ) : (
+      ) : activeTab === "all" ? (
         <div>
           {allMatches.map((match) => (
             <MatchCard key={match.id} match={match} />
           ))}
+        </div>
+      ) : (
+        <div>
+          {/* Stats Summary */}
+          {ticketStats && (
+            <div className="row mb-4">
+              <div className="col-md-2">
+                <div className="card text-center">
+                  <div className="card-body py-2">
+                    <div className="h4 mb-0">{ticketStats.total_tickets}</div>
+                    <small className="text-muted">Total Tickets</small>
+                  </div>
+                </div>
+              </div>
+              <div className="col-md-2">
+                <div className="card text-center">
+                  <div className="card-body py-2">
+                    <div className="h4 mb-0 text-success">{ticketStats.won_tickets}</div>
+                    <small className="text-muted">Won</small>
+                  </div>
+                </div>
+              </div>
+              <div className="col-md-2">
+                <div className="card text-center">
+                  <div className="card-body py-2">
+                    <div className="h4 mb-0">{ticketStats.win_rate}%</div>
+                    <small className="text-muted">Win Rate</small>
+                  </div>
+                </div>
+              </div>
+              <div className="col-md-2">
+                <div className="card text-center">
+                  <div className="card-body py-2">
+                    <div className="h4 mb-0">{ticketStats.total_staked} RON</div>
+                    <small className="text-muted">Staked</small>
+                  </div>
+                </div>
+              </div>
+              <div className="col-md-2">
+                <div className="card text-center">
+                  <div className="card-body py-2">
+                    <div className={`h4 mb-0 ${ticketStats.total_profit >= 0 ? "text-success" : "text-danger"}`}>
+                      {ticketStats.total_profit >= 0 ? "+" : ""}{ticketStats.total_profit} RON
+                    </div>
+                    <small className="text-muted">Profit</small>
+                  </div>
+                </div>
+              </div>
+              <div className="col-md-2">
+                <div className="card text-center">
+                  <div className="card-body py-2">
+                    <div className={`h4 mb-0 ${ticketStats.roi >= 0 ? "text-success" : "text-danger"}`}>
+                      {ticketStats.roi >= 0 ? "+" : ""}{ticketStats.roi}%
+                    </div>
+                    <small className="text-muted">ROI</small>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Results Table */}
+          {ticketResults.length === 0 ? (
+            <div className="text-center text-muted py-5">
+              <h5>No ticket history yet</h5>
+              <p>Results will appear here after tickets are resolved</p>
+            </div>
+          ) : (
+            <div className="table-responsive">
+              <table className="table table-hover">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>Selections</th>
+                    <th>Odds</th>
+                    <th>Stake</th>
+                    <th>Result</th>
+                    <th>Profit</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ticketResults.map((result, idx) => (
+                    <tr key={idx} className={result.won ? "table-success" : ""}>
+                      <td>{result.date}</td>
+                      <td>
+                        <span className={`badge ${result.ticket_type === "accumulator" ? "bg-primary" : "bg-info"}`}>
+                          {result.ticket_type}
+                        </span>
+                      </td>
+                      <td>{result.selections_won}/{result.selections_total}</td>
+                      <td>{result.combined_odds.toFixed(2)}</td>
+                      <td>{result.stake_ron} RON</td>
+                      <td>
+                        {result.won ? (
+                          <span className="badge bg-success">WON</span>
+                        ) : (
+                          <span className="badge bg-danger">LOST</span>
+                        )}
+                      </td>
+                      <td className={result.profit_ron >= 0 ? "text-success" : "text-danger"}>
+                        {result.profit_ron >= 0 ? "+" : ""}{result.profit_ron.toFixed(2)} RON
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 

@@ -5,6 +5,7 @@ import type {
   MatchesResponse,
   MatchResearch,
   ValueBetsResponse,
+  TicketResultsResponse,
 } from "../types";
 
 const API_BASE_URL =
@@ -74,6 +75,11 @@ export const fetchMatchResearch = async (
 
 export const fetchValueBets = async (): Promise<ValueBetsResponse> => {
   const response = await api.get<ValueBetsResponse>("/matches/value");
+  return response.data;
+};
+
+export const fetchTicketResults = async (): Promise<TicketResultsResponse> => {
+  const response = await api.get<TicketResultsResponse>("/tickets/results");
   return response.data;
 };
 
