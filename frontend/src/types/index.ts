@@ -12,6 +12,7 @@ export interface Match {
   odds: Odds;
   kickoff: string;
   league?: string;
+  sport?: string;
 }
 
 // Analysis types
@@ -101,6 +102,7 @@ export interface ValueBet {
   potential_win_ron: number;
   news_summary?: string;
   key_factors?: string[];
+  sport?: string;
 }
 
 // Ticket types

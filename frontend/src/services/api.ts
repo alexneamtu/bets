@@ -54,8 +54,9 @@ api.interceptors.response.use(
   },
 );
 
-export const fetchMatches = async (): Promise<Match[]> => {
-  const response = await api.get<MatchesResponse>("/matches");
+export const fetchMatches = async (sport?: string): Promise<Match[]> => {
+  const params = sport && sport !== "all" ? `?sport=${sport}` : "";
+  const response = await api.get<MatchesResponse>(`/matches${params}`);
   return response.data.matches;
 };
 
@@ -73,8 +74,9 @@ export const fetchMatchResearch = async (
   return response.data;
 };
 
-export const fetchValueBets = async (): Promise<ValueBetsResponse> => {
-  const response = await api.get<ValueBetsResponse>("/matches/value");
+export const fetchValueBets = async (sport?: string): Promise<ValueBetsResponse> => {
+  const params = sport && sport !== "all" ? `?sport=${sport}` : "";
+  const response = await api.get<ValueBetsResponse>(`/matches/value${params}`);
   return response.data;
 };
 

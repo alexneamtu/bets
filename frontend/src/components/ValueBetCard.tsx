@@ -5,6 +5,11 @@ interface ValueBetCardProps {
   bet: ValueBet;
 }
 
+const SPORT_ICONS: Record<string, string> = {
+  football: "⚽",
+  tennis: "🎾",
+};
+
 function ValueBetCard({ bet }: ValueBetCardProps) {
   const navigate = useNavigate();
   const kickoffDate = new Date(bet.kickoff);
@@ -12,6 +17,8 @@ function ValueBetCard({ bet }: ValueBetCardProps) {
     hour: "2-digit",
     minute: "2-digit",
   });
+
+  const sportIcon = SPORT_ICONS[bet.sport || "football"] || "🏆";
 
   const getBetOutcomeClass = (bestBet: string): string => {
     switch (bestBet) {
@@ -38,7 +45,7 @@ function ValueBetCard({ bet }: ValueBetCardProps) {
     >
       <div className="card-body">
         <div className="d-flex justify-content-between align-items-start mb-2">
-          <span className="badge bg-light text-dark">{bet.league}</span>
+          <span className="badge bg-light text-dark">{sportIcon} {bet.league}</span>
           <span className="text-muted small">{kickoffStr}</span>
         </div>
 
