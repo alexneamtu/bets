@@ -100,9 +100,7 @@ async def get_profit_summary(
     """Get profit/loss summary."""
     stmt = select(Recommendation).where(Recommendation.outcome.isnot(None))
     if start_date:
-        stmt = stmt.where(
-            Recommendation.date >= datetime.combine(start_date, datetime.min.time())
-        )
+        stmt = stmt.where(Recommendation.date >= datetime.combine(start_date, datetime.min.time()))
     result = await session.execute(stmt)
     recs = list(result.scalars().all())
 

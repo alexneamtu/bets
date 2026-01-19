@@ -87,9 +87,7 @@ class SuperbetScraper:
         options = get_browser_launch_options()
         return await playwright.chromium.launch(**options)
 
-    async def _scrape_with_browser(
-        self, browser: Browser, url: str
-    ) -> list[dict[str, Any]]:
+    async def _scrape_with_browser(self, browser: Browser, url: str) -> list[dict[str, Any]]:
         """Scrape matches using browser instance"""
         context = await create_stealth_context(browser)
         page = await context.new_page()
@@ -102,14 +100,10 @@ class SuperbetScraper:
             await context.close()
 
     @retry_on_timeout(max_retries=settings.scraping_max_retries)
-    async def _navigate_and_scrape(
-        self, page: Page, url: str
-    ) -> list[dict[str, Any]]:
+    async def _navigate_and_scrape(self, page: Page, url: str) -> list[dict[str, Any]]:
         """Navigate to Superbet and scrape matches"""
         try:
-            response = await page.goto(
-                url, wait_until="networkidle", timeout=self.TIMEOUT_MS
-            )
+            response = await page.goto(url, wait_until="networkidle", timeout=self.TIMEOUT_MS)
 
             if response is None or response.status != 200:
                 raise ScrapingBlockedException(
@@ -138,9 +132,7 @@ class SuperbetScraper:
             for row in match_rows:
                 try:
                     row_html = await row.inner_html()
-                    match_data = self._parse_match_row(
-                        f"<div class='match-row'>{row_html}</div>"
-                    )
+                    match_data = self._parse_match_row(f"<div class='match-row'>{row_html}</div>")
                     # Try to get league from context
                     match_data["league"] = await self._get_league_for_row(row, page)
                     matches.append(match_data)
@@ -175,8 +167,7 @@ class SuperbetScraper:
         """Try to extract league name for a match row"""
         try:
             # Look for league header above the match row
-            league_elem = await row.evaluate(
-                """(el) => {
+            league_elem = await row.evaluate("""(el) => {
                     let prev = el.previousElementSibling;
                     while (prev) {
                         if (prev.classList.contains('league-header') ||
@@ -186,8 +177,7 @@ class SuperbetScraper:
                         prev = prev.previousElementSibling;
                     }
                     return null;
-                }"""
-            )
+                }""")
             if league_elem:
                 return str(league_elem).strip()
         except Exception:
