@@ -108,12 +108,12 @@ app = FastAPI(
     title="Sports Betting Optimizer API",
     lifespan=lifespan,
     description="""
-    API for analyzing football matches using Poisson distribution predictions
+    API for analyzing sports matches using statistical predictions
     and Expected Value calculations.
 
     ## Features
 
-    * **Match Odds**: Get current betting odds for Romanian Liga 1
+    * **Match Odds**: Get current betting odds for football and tennis matches worldwide
     * **Statistical Analysis**: Poisson-based outcome predictions
     * **Value Detection**: Identify positive expected value (+EV) bets
     * **Kelly Criterion**: Optimal bet sizing recommendations
