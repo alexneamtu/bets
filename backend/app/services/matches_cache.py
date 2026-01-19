@@ -11,7 +11,7 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 # Cache file locations
-CACHE_DIR = Path(settings.data_dir if hasattr(settings, "data_dir") else "/tmp")
+CACHE_DIR = Path(settings.data_dir)
 CACHE_FILE = CACHE_DIR / "scraped_matches.json"
 TENNIS_CACHE_FILE = CACHE_DIR / "scraped_tennis.json"
 
