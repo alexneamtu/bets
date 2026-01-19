@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Link } from "react-router-dom";
 import {
   SignedIn,
   SignedOut,
@@ -9,6 +9,7 @@ import {
 } from "@clerk/clerk-react";
 import Dashboard from "./pages/Dashboard";
 import MatchResearch from "./pages/MatchResearch";
+import ValueBets from "./pages/ValueBets";
 import { setTokenGetter } from "./services/api";
 import "./App.css";
 
@@ -27,12 +28,21 @@ function App() {
         </div>
       </SignedOut>
       <SignedIn>
-        <nav className="navbar navbar-dark bg-dark px-3">
-          <span className="navbar-brand">Sports Betting Optimizer</span>
+        <nav className="navbar navbar-expand navbar-dark bg-dark px-3">
+          <Link to="/" className="navbar-brand">Sports Betting Optimizer</Link>
+          <ul className="navbar-nav me-auto">
+            <li className="nav-item">
+              <Link to="/" className="nav-link">Dashboard</Link>
+            </li>
+            <li className="nav-item">
+              <Link to="/value-bets" className="nav-link">Value Bets</Link>
+            </li>
+          </ul>
           <UserButton />
         </nav>
         <Routes>
           <Route path="/" element={<Dashboard />} />
+          <Route path="/value-bets" element={<ValueBets />} />
           <Route path="/match/:matchId" element={<MatchResearch />} />
         </Routes>
       </SignedIn>
