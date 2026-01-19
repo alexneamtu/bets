@@ -1,0 +1,223 @@
+"""News and sentiment research adapter.
+
+Provides match research data including news and tipster predictions.
+Current implementation uses mock data. Interface ready for real search API integration.
+"""
+
+import logging
+import random
+from datetime import datetime, timezone
+from typing import Optional
+
+from cachetools import TTLCache
+
+from app.models.match import MatchResearch, NewsItem, TipsterPrediction
+
+logger = logging.getLogger(__name__)
+
+# Cache research for 30 minutes
+_research_cache: TTLCache[str, MatchResearch] = TTLCache(maxsize=100, ttl=1800)
+
+# Keywords for categorization
+INJURY_KEYWORDS = ["injured", "injury", "ruled out", "doubt", "sidelined", "hamstring", "knee", "out"]
+LINEUP_KEYWORDS = ["starting xi", "lineup", "starting", "bench", "rotation", "rested"]
+FORM_KEYWORDS = ["winning streak", "unbeaten", "poor form", "lost last", "form", "streak"]
+SUSPENSION_KEYWORDS = ["suspended", "red card", "ban", "suspension"]
+
+# Keywords for sentiment
+NEGATIVE_KEYWORDS = ["injured", "out", "doubt", "suspended", "poor", "struggling", "missing", "ruled out"]
+POSITIVE_KEYWORDS = ["fit", "returns", "available", "confident", "strong", "streak", "back", "recovered"]
+
+
+def extract_category(text: str) -> str:
+    """Extract news category from text using keyword matching."""
+    text_lower = text.lower()
+
+    for keyword in INJURY_KEYWORDS:
+        if keyword in text_lower:
+            return "injury"
+
+    for keyword in SUSPENSION_KEYWORDS:
+        if keyword in text_lower:
+            return "suspension"
+
+    for keyword in LINEUP_KEYWORDS:
+        if keyword in text_lower:
+            return "lineup"
+
+    for keyword in FORM_KEYWORDS:
+        if keyword in text_lower:
+            return "form"
+
+    return "general"
+
+
+def extract_sentiment(text: str) -> str:
+    """Extract sentiment from text using keyword matching."""
+    text_lower = text.lower()
+
+    negative_count = sum(1 for kw in NEGATIVE_KEYWORDS if kw in text_lower)
+    positive_count = sum(1 for kw in POSITIVE_KEYWORDS if kw in text_lower)
+
+    if negative_count > positive_count:
+        return "negative"
+    elif positive_count > negative_count:
+        return "positive"
+    return "neutral"
+
+
+def calculate_consensus(tips: list[TipsterPrediction]) -> str:
+    """Calculate consensus from tipster predictions."""
+    if not tips:
+        return "No predictions available"
+
+    prediction_counts: dict[str, int] = {}
+    for tip in tips:
+        pred = tip.prediction
+        prediction_counts[pred] = prediction_counts.get(pred, 0) + 1
+
+    total = len(tips)
+    max_count = max(prediction_counts.values())
+    max_predictions = [p for p, c in prediction_counts.items() if c == max_count]
+
+    if len(max_predictions) == 1 and max_count > total / 2:
+        return f"{max_predictions[0]} favored ({max_count}/{total} tipsters)"
+    else:
+        summary = ", ".join(f"{c} {p}" for p, c in sorted(prediction_counts.items(), key=lambda x: -x[1]))
+        return f"Mixed opinions ({summary})"
+
+
+def _generate_mock_news(home_team: str, away_team: str) -> list[NewsItem]:
+    """Generate mock news items for testing."""
+    mock_news = [
+        NewsItem(
+            headline=f"{home_team} striker doubtful with hamstring injury",
+            source="Digisport",
+            url="https://example.com/news/1",
+            sentiment="negative",
+            category="injury",
+        ),
+        NewsItem(
+            headline=f"{away_team} captain returns from suspension",
+            source="GSP.ro",
+            url="https://example.com/news/2",
+            sentiment="positive",
+            category="suspension",
+        ),
+        NewsItem(
+            headline=f"{home_team} on 3-game winning streak at home",
+            source="Sport.ro",
+            url="https://example.com/news/3",
+            sentiment="positive",
+            category="form",
+        ),
+    ]
+    return random.sample(mock_news, k=random.randint(2, 3))
+
+
+def _generate_mock_tips(home_team: str, away_team: str) -> list[TipsterPrediction]:
+    """Generate mock tipster predictions for testing."""
+    predictions = ["Home Win", "Draw", "Away Win"]
+    sources = ["BettingExpert", "Reddit r/SoccerBetting", "FootyTips", "OLBG"]
+    reasonings = [
+        f"{home_team} strong at home",
+        "Both teams defensive lately",
+        f"{away_team} in better form",
+        "Expect goals in this derby",
+    ]
+
+    tips = []
+    for source in random.sample(sources, k=random.randint(2, 4)):
+        tips.append(
+            TipsterPrediction(
+                source=source,
+                prediction=random.choice(predictions),
+                confidence=random.choice(["low", "medium", "high"]),
+                reasoning=random.choice(reasonings),
+            )
+        )
+    return tips
+
+
+def _generate_key_factors(home_team: str, away_team: str, news: list[NewsItem]) -> list[str]:
+    """Extract key factors from news items."""
+    factors = []
+
+    for item in news:
+        if item.category == "injury" and item.sentiment == "negative":
+            factors.append(f"{home_team if home_team.lower() in item.headline.lower() else away_team} has injury concerns")
+        elif item.category == "form" and item.sentiment == "positive":
+            factors.append(item.headline)
+
+    if not factors:
+        factors = [f"Head-to-head record favors {home_team}", f"{away_team} unbeaten in last 3 away matches"]
+
+    return factors[:4]
+
+
+async def fetch_match_research(
+    match_id: int,
+    home_team: str,
+    away_team: str,
+    force_refresh: bool = False,
+) -> MatchResearch:
+    """
+    Fetch research data for a match.
+
+    Currently returns mock data. Interface ready for real search API integration.
+
+    Args:
+        match_id: Match identifier
+        home_team: Home team name
+        away_team: Away team name
+        force_refresh: If True, bypass cache
+
+    Returns:
+        MatchResearch with news and tipster predictions
+    """
+    cache_key = f"{match_id}:{home_team}:{away_team}"
+
+    if not force_refresh and cache_key in _research_cache:
+        cached = _research_cache[cache_key]
+        return MatchResearch(
+            match_id=cached.match_id,
+            home_team=cached.home_team,
+            away_team=cached.away_team,
+            news_items=cached.news_items,
+            tipster_predictions=cached.tipster_predictions,
+            consensus=cached.consensus,
+            key_factors=cached.key_factors,
+            fetched_at=cached.fetched_at,
+            cached=True,
+        )
+
+    logger.info(f"Fetching research for {home_team} vs {away_team}")
+
+    # TODO: Replace with real search API calls
+    # news_query = f"{home_team} vs {away_team} injuries lineup team news"
+    # tips_query = f"{home_team} vs {away_team} betting tips predictions"
+
+    news_items = _generate_mock_news(home_team, away_team)
+    tipster_predictions = _generate_mock_tips(home_team, away_team)
+    consensus = calculate_consensus(tipster_predictions)
+    key_factors = _generate_key_factors(home_team, away_team, news_items)
+
+    research = MatchResearch(
+        match_id=match_id,
+        home_team=home_team,
+        away_team=away_team,
+        news_items=news_items,
+        tipster_predictions=tipster_predictions,
+        consensus=consensus,
+        key_factors=key_factors,
+        fetched_at=datetime.now(timezone.utc),
+        cached=False,
+    )
+
+    _research_cache[cache_key] = research
+    return research
+
+
+def clear_research_cache() -> None:
+    """Clear the research cache (useful for testing)."""
+    _research_cache.clear()
