@@ -59,3 +59,12 @@ aiosqlite==0.20.0
 sentry-sdk[fastapi]==2.49.0
 prometheus-client==0.24.1
 prometheus-fastapi-instrumentator==7.1.0
+
+# LLM Providers
+anthropic>=0.18.0
+openai>=1.10.0
+
+# Telegram & Scheduler
+apscheduler>=3.10.0
+python-telegram-bot>=21.0
+pytz>=2024.1
