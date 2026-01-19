@@ -1,13 +1,25 @@
 import { useEffect, useState, useCallback } from "react";
-import { fetchValueBets, fetchMatches, fetchTicketResults, triggerScraper, getJobStatus } from "../services/api";
+import { fetchValueBets, fetchMatches, fetchTicketResults } from "../services/api";
+import { useScraper } from "../contexts/ScraperContext";
 import ValueBetCard from "../components/ValueBetCard";
 import MatchCard from "../components/MatchCard";
 import type { ValueBet, Match, TicketRecommendation, TicketResult, TicketStats } from "../types";
 
 type TabType = "value" | "all" | "history";
 
-// Ticket recommendation component
-function TicketCard({ ticket, title }: { ticket: TicketRecommendation; title: string }) {
+// Ticket recommendation component with configurable stake
+function TicketCard({
+  ticket,
+  title,
+  customStake,
+}: {
+  ticket: TicketRecommendation;
+  title: string;
+  customStake?: number;
+}) {
+  const stake = customStake ?? ticket.stake_ron;
+  const potentialWin = stake * ticket.combined_odds;
+
   return (
     <div className="card border-success mb-4">
       <div className="card-header bg-success text-white">
@@ -50,11 +62,11 @@ function TicketCard({ ticket, title }: { ticket: TicketRecommendation; title: st
           </div>
           <div className="col">
             <small className="text-muted">Stake</small>
-            <div className="fw-bold">{ticket.stake_ron} RON</div>
+            <div className="fw-bold">{stake} RON</div>
           </div>
           <div className="col">
             <small className="text-muted">Potential Win</small>
-            <div className="fw-bold text-success">{ticket.potential_win_ron.toFixed(0)} RON</div>
+            <div className="fw-bold text-success">{potentialWin.toFixed(0)} RON</div>
           </div>
         </div>
       </div>
@@ -70,7 +82,89 @@ const SPORT_ICONS: Record<SportFilter, string> = {
   tennis: "🎾",
 };
 
+// Settings modal component
+function SettingsModal({
+  show,
+  onClose,
+  settings,
+  onSave,
+}: {
+  show: boolean;
+  onClose: () => void;
+  settings: { ticketStake: number; systemStakePerCombo: number };
+  onSave: (settings: { ticketStake: number; systemStakePerCombo: number }) => void;
+}) {
+  const [ticketStake, setTicketStake] = useState(settings.ticketStake);
+  const [systemStake, setSystemStake] = useState(settings.systemStakePerCombo);
+
+  useEffect(() => {
+    setTicketStake(settings.ticketStake);
+    setSystemStake(settings.systemStakePerCombo);
+  }, [settings]);
+
+  if (!show) return null;
+
+  const handleSave = () => {
+    onSave({ ticketStake, systemStakePerCombo: systemStake });
+    onClose();
+  };
+
+  return (
+    <div className="modal show d-block" tabIndex={-1} style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
+      <div className="modal-dialog modal-dialog-centered">
+        <div className="modal-content">
+          <div className="modal-header">
+            <h5 className="modal-title">Settings</h5>
+            <button type="button" className="btn-close" onClick={onClose} />
+          </div>
+          <div className="modal-body">
+            <div className="mb-3">
+              <label htmlFor="ticketStake" className="form-label">
+                Accumulator Stake (RON)
+              </label>
+              <input
+                type="number"
+                className="form-control"
+                id="ticketStake"
+                value={ticketStake}
+                onChange={(e) => setTicketStake(Number(e.target.value))}
+                min={1}
+                step={5}
+              />
+              <div className="form-text">Stake for the main accumulator ticket</div>
+            </div>
+            <div className="mb-3">
+              <label htmlFor="systemStake" className="form-label">
+                System Stake per Combo (RON)
+              </label>
+              <input
+                type="number"
+                className="form-control"
+                id="systemStake"
+                value={systemStake}
+                onChange={(e) => setSystemStake(Number(e.target.value))}
+                min={1}
+                step={1}
+              />
+              <div className="form-text">Stake per combination in system bets (2/5 = 10 combos)</div>
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="btn btn-secondary" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn-primary" onClick={handleSave}>
+              Save
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ValueBets() {
+  const { scraperState, settings, startScraper, updateSettings, clearError } = useScraper();
   const [activeTab, setActiveTab] = useState<TabType>("value");
   const [sportFilter, setSportFilter] = useState<SportFilter>("all");
   const [valueBets, setValueBets] = useState<ValueBet[]>([]);
@@ -82,9 +176,7 @@ function ValueBets() {
   const [alternativeTicket, setAlternativeTicket] = useState<TicketRecommendation | null>(null);
   const [ticketResults, setTicketResults] = useState<TicketResult[]>([]);
   const [ticketStats, setTicketStats] = useState<TicketStats | null>(null);
-  const [scraping, setScraping] = useState(false);
-  const [scrapingProgress, setScrapingProgress] = useState(0);
-  const [scrapingMessage, setScrapingMessage] = useState("");
+  const [showSettings, setShowSettings] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -118,59 +210,16 @@ function ValueBets() {
     loadData();
   }, [loadData]);
 
-  const handleRunScraper = async () => {
-    setScraping(true);
-    setScrapingProgress(0);
-    setScrapingMessage("Starting...");
-    setError(null);
-
-    try {
-      const response = await triggerScraper();
-
-      if (response.job_id) {
-        // Poll for job status
-        const pollInterval = setInterval(async () => {
-          try {
-            const status = await getJobStatus(response.job_id!);
-            setScrapingProgress(status.progress);
-            setScrapingMessage(status.message);
-
-            if (status.status === "completed") {
-              clearInterval(pollInterval);
-              // Reload data after scraping
-              await loadData();
-              setScraping(false);
-              setScrapingProgress(0);
-              setScrapingMessage("");
-            } else if (status.status === "failed") {
-              clearInterval(pollInterval);
-              setError(status.error || "Scraper failed");
-              setScraping(false);
-            }
-          } catch {
-            // Keep polling on network errors
-          }
-        }, 1000);
-
-        // Timeout after 3 minutes
-        setTimeout(() => {
-          clearInterval(pollInterval);
-          if (scraping) {
-            setScraping(false);
-            setError("Scraper timed out. Check logs for details.");
-          }
-        }, 180000);
-      } else {
-        // Synchronous mode fallback
-        await loadData();
-        setScraping(false);
-      }
-    } catch (err) {
-      setError("Failed to run scraper. Please try again.");
-      console.error(err);
-      setScraping(false);
+  // Show scraper errors
+  useEffect(() => {
+    if (scraperState.error) {
+      setError(scraperState.error);
+      clearError();
     }
-  };
+  }, [scraperState.error, clearError]);
+
+  // Calculate system ticket stake (10 combos for 2/5 system)
+  const systemTotalStake = settings.systemStakePerCombo * 10;
 
   if (loading) {
     return (
@@ -184,7 +233,7 @@ function ValueBets() {
     );
   }
 
-  if (error) {
+  if (error && !scraperState.isRunning) {
     return (
       <div className="container py-4">
         <div className="alert alert-danger" role="alert">
@@ -217,37 +266,54 @@ function ValueBets() {
           </div>
         </div>
         <div className="d-flex flex-column align-items-end">
-          <button
-            className="btn btn-outline-primary"
-            onClick={handleRunScraper}
-            disabled={scraping}
-          >
-            {scraping ? (
-              <>
-                <span className="spinner-border spinner-border-sm me-2" role="status" />
-                {scrapingProgress}%
-              </>
-            ) : (
-              "Run Scraper"
-            )}
-          </button>
-          {scraping && (
+          <div className="btn-group">
+            <button
+              className="btn btn-outline-secondary"
+              onClick={() => setShowSettings(true)}
+              title="Settings"
+            >
+              ⚙️
+            </button>
+            <button
+              className="btn btn-outline-primary"
+              onClick={startScraper}
+              disabled={scraperState.isRunning}
+            >
+              {scraperState.isRunning ? (
+                <>
+                  <span className="spinner-border spinner-border-sm me-2" role="status" />
+                  {scraperState.progress}%
+                </>
+              ) : (
+                "Run Scraper"
+              )}
+            </button>
+          </div>
+          {scraperState.isRunning && (
             <div className="mt-2" style={{ width: "200px" }}>
               <div className="progress" style={{ height: "8px" }}>
                 <div
                   className="progress-bar progress-bar-striped progress-bar-animated"
                   role="progressbar"
-                  style={{ width: `${scrapingProgress}%` }}
-                  aria-valuenow={scrapingProgress}
+                  style={{ width: `${scraperState.progress}%` }}
+                  aria-valuenow={scraperState.progress}
                   aria-valuemin={0}
                   aria-valuemax={100}
                 />
               </div>
-              <small className="text-muted">{scrapingMessage}</small>
+              <small className="text-muted">{scraperState.message}</small>
             </div>
           )}
         </div>
       </header>
+
+      {/* Settings Modal */}
+      <SettingsModal
+        show={showSettings}
+        onClose={() => setShowSettings(false)}
+        settings={settings}
+        onSave={updateSettings}
+      />
 
       {/* Tabs */}
       <ul className="nav nav-tabs mb-4">
@@ -283,7 +349,8 @@ function ValueBets() {
           <small>
             <strong>Stats:</strong> Analyzed {stats.totalAnalyzed} matches |
             Budget: {stats.budget} RON |
-            Min Edge: {stats.threshold}%
+            Min Edge: {stats.threshold}% |
+            <strong> Your Stakes:</strong> Acca {settings.ticketStake} RON, System {systemTotalStake} RON
           </small>
         </div>
       )}
@@ -298,12 +365,20 @@ function ValueBets() {
               <div className="row">
                 {recommendedTicket && (
                   <div className="col-md-6">
-                    <TicketCard ticket={recommendedTicket} title="Best Chance" />
+                    <TicketCard
+                      ticket={recommendedTicket}
+                      title="Best Chance"
+                      customStake={settings.ticketStake}
+                    />
                   </div>
                 )}
                 {alternativeTicket && (
                   <div className="col-md-6">
-                    <TicketCard ticket={alternativeTicket} title="Alternative" />
+                    <TicketCard
+                      ticket={alternativeTicket}
+                      title="Alternative"
+                      customStake={systemTotalStake}
+                    />
                   </div>
                 )}
               </div>
