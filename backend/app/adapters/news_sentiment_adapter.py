@@ -178,8 +178,43 @@ def calculate_consensus(tips: list[TipsterPrediction]) -> str:
         return f"Mixed opinions ({summary})"
 
 
+async def _search_news(home_team: str, away_team: str) -> list[NewsItem]:
+    """Search for team news using Google Custom Search."""
+    query = f"{home_team} vs {away_team} injuries lineup news"
+
+    results = await _google_search(query)
+
+    if not results:
+        logger.info(f"No news results for {home_team} vs {away_team}")
+        return []
+
+    news_items = []
+    for item in results:
+        title = item.get("title", "")
+        link = item.get("link", "")
+        snippet = item.get("snippet", "")
+
+        # Combine title and snippet for better categorization
+        full_text = f"{title} {snippet}"
+
+        # Clean headline - remove source suffix if present
+        headline = title.split(" - ")[0] if " - " in title else title
+
+        news_items.append(
+            NewsItem(
+                headline=headline,
+                source=_extract_source_name(link),
+                url=link,
+                sentiment=extract_sentiment(full_text),
+                category=extract_category(full_text),
+            )
+        )
+
+    return news_items
+
+
 def _generate_mock_news(home_team: str, away_team: str) -> list[NewsItem]:
-    """Generate mock news items for testing."""
+    """Generate mock news items for testing/fallback."""
     mock_news = [
         NewsItem(
             headline=f"{home_team} striker doubtful with hamstring injury",
