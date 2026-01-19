@@ -16,20 +16,49 @@ CACHE_FILE = CACHE_DIR / "scraped_matches.json"
 TENNIS_CACHE_FILE = CACHE_DIR / "scraped_tennis.json"
 
 
-def save_matches_to_cache(matches: list[dict[str, Any]]) -> None:
-    """Save scraped matches to file cache."""
+def _get_match_key(match: dict[str, Any]) -> tuple[str, str]:
+    """Get unique key for a football match (home_team, away_team)."""
+    return (match.get("home_team", ""), match.get("away_team", ""))
+
+
+def save_matches_to_cache(matches: list[dict[str, Any]], merge: bool = True) -> None:
+    """
+    Save scraped matches to file cache.
+
+    Args:
+        matches: New matches to save
+        merge: If True, merge with existing data (update duplicates, keep unique old matches).
+               If False, replace all existing data.
+    """
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+    if merge:
+        # Load existing matches
+        existing_matches, _ = load_matches_from_cache()
+        existing_by_key = {_get_match_key(m): m for m in existing_matches}
+
+        # Update with new matches (new matches override duplicates)
+        for match in matches:
+            key = _get_match_key(match)
+            existing_by_key[key] = match
+
+        merged_matches = list(existing_by_key.values())
+        added = len(matches)
+        total = len(merged_matches)
+        logger.info(f"Merged {added} new matches with existing cache -> {total} total")
+    else:
+        merged_matches = matches
 
     cache_data = {
         "scraped_at": datetime.now(timezone.utc).isoformat(),
-        "matches_count": len(matches),
-        "matches": matches,
+        "matches_count": len(merged_matches),
+        "matches": merged_matches,
     }
 
     with open(CACHE_FILE, "w") as f:
         json.dump(cache_data, f, indent=2, default=str)
 
-    logger.info(f"Saved {len(matches)} matches to cache at {CACHE_FILE}")
+    logger.info(f"Saved {len(merged_matches)} matches to cache at {CACHE_FILE}")
 
 
 def load_matches_from_cache() -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
@@ -87,20 +116,49 @@ def clear_cache() -> None:
 
 
 # Tennis cache functions
-def save_tennis_to_cache(matches: list[dict[str, Any]]) -> None:
-    """Save scraped tennis matches to file cache."""
+def _get_tennis_match_key(match: dict[str, Any]) -> tuple[str, str]:
+    """Get unique key for a tennis match (player1, player2)."""
+    return (match.get("player1", ""), match.get("player2", ""))
+
+
+def save_tennis_to_cache(matches: list[dict[str, Any]], merge: bool = True) -> None:
+    """
+    Save scraped tennis matches to file cache.
+
+    Args:
+        matches: New matches to save
+        merge: If True, merge with existing data (update duplicates, keep unique old matches).
+               If False, replace all existing data.
+    """
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+    if merge:
+        # Load existing matches
+        existing_matches, _ = load_tennis_from_cache()
+        existing_by_key = {_get_tennis_match_key(m): m for m in existing_matches}
+
+        # Update with new matches (new matches override duplicates)
+        for match in matches:
+            key = _get_tennis_match_key(match)
+            existing_by_key[key] = match
+
+        merged_matches = list(existing_by_key.values())
+        added = len(matches)
+        total = len(merged_matches)
+        logger.info(f"Merged {added} new tennis matches with existing cache -> {total} total")
+    else:
+        merged_matches = matches
 
     cache_data = {
         "scraped_at": datetime.now(timezone.utc).isoformat(),
-        "matches_count": len(matches),
-        "matches": matches,
+        "matches_count": len(merged_matches),
+        "matches": merged_matches,
     }
 
     with open(TENNIS_CACHE_FILE, "w") as f:
         json.dump(cache_data, f, indent=2, default=str)
 
-    logger.info(f"Saved {len(matches)} tennis matches to cache at {TENNIS_CACHE_FILE}")
+    logger.info(f"Saved {len(merged_matches)} tennis matches to cache at {TENNIS_CACHE_FILE}")
 
 
 def load_tennis_from_cache() -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
