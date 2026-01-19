@@ -1,14 +1,17 @@
 # Sports Betting Optimizer
 
-A full-stack web application that analyzes Romanian Liga 1 football matches using Poisson distribution predictions and Expected Value (EV) calculations to identify value bets.
+A full-stack web application that analyzes worldwide football matches using Dixon-Coles predictions and Expected Value (EV) calculations to identify value bets. Features automated daily Telegram notifications with top betting opportunities.
 
 ## Features
 
-- **Poisson Distribution Predictions**: Statistical model to predict match outcomes
+- **Dixon-Coles Predictions**: Advanced statistical model for match outcome prediction
+- **Worldwide Football Coverage**: Scrapes all football matches from Superbet.ro
+- **Automated Value Bets**: Daily scheduled job finds bets with ≥10% edge
+- **Telegram Notifications**: Receive daily value bet alerts at 9 AM (Europe/Bucharest)
+- **Results Tracking**: Automatic midnight job checks results and calculates P/L
 - **Expected Value Analysis**: Calculate betting edge using Kelly Criterion
 - **Clerk Authentication**: Secure sign-in with JWT-protected API endpoints
 - **Real-time Analysis**: Click to analyze any match instantly
-- **Value Detection**: Automatically identifies bets with positive expected value
 - **Responsive UI**: Bootstrap-based interface optimized for all devices
 
 ## Tech Stack
@@ -17,7 +20,10 @@ A full-stack web application that analyzes Romanian Liga 1 football matches usin
 - **FastAPI** - Modern Python web framework
 - **Pydantic** - Data validation and settings management
 - **PyJWT** - JWT token verification for Clerk auth
-- **SQLAlchemy** - Database ORM (prepared for PostgreSQL)
+- **SQLAlchemy** - Async database ORM with PostgreSQL
+- **APScheduler** - Cron-based job scheduling
+- **python-telegram-bot** - Telegram Bot API integration
+- **Playwright** - Headless browser for web scraping
 - **Prometheus** - Metrics and monitoring
 - **Sentry** - Error tracking
 
@@ -41,18 +47,29 @@ A full-stack web application that analyzes Romanian Liga 1 football matches usin
 bets/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py                 # FastAPI application
+│   │   ├── main.py                 # FastAPI application with scheduler
 │   │   ├── auth.py                 # Clerk JWT verification
 │   │   ├── config.py               # Environment configuration
 │   │   ├── adapters/
-│   │   │   ├── penaltyblog_adapter.py    # Poisson predictions
+│   │   │   ├── penaltyblog_adapter.py    # Dixon-Coles predictions
 │   │   │   ├── ev_calculator_adapter.py  # EV & Kelly Criterion
-│   │   │   └── odds_harvester_adapter.py # Match data
+│   │   │   ├── odds_harvester_adapter.py # Match data
+│   │   │   └── news_sentiment_adapter.py # LLM-powered match research
 │   │   ├── models/
 │   │   │   └── match.py            # Pydantic models
-│   │   ├── scrapers/               # Superbet scraper
-│   │   ├── services/               # Business logic
-│   │   └── repositories/           # Data access
+│   │   ├── scrapers/
+│   │   │   └── superbet_scraper.py # Playwright-based scraper
+│   │   ├── services/
+│   │   │   ├── value_filter_service.py   # Value bet detection
+│   │   │   ├── telegram_service.py       # Telegram notifications
+│   │   │   └── scheduler_service.py      # APScheduler management
+│   │   ├── jobs/
+│   │   │   ├── daily_value_bets_job.py   # 9 AM daily job
+│   │   │   └── results_checker_job.py    # Midnight results job
+│   │   ├── repositories/           # Data access
+│   │   └── db/
+│   │       └── models.py           # SQLAlchemy models
+│   ├── alembic/                    # Database migrations
 │   ├── tests/                      # pytest tests
 │   ├── Dockerfile
 │   └── requirements.txt
@@ -61,15 +78,17 @@ bets/
 │   ├── src/
 │   │   ├── components/
 │   │   │   ├── MatchCard.tsx       # Match display
+│   │   │   ├── ValueBetCard.tsx    # Value bet display
 │   │   │   ├── ValueBadge.tsx      # EV indicator
 │   │   │   └── MatchCardSkeleton.tsx
 │   │   ├── pages/
-│   │   │   └── Dashboard.tsx       # Main page
+│   │   │   ├── Dashboard.tsx       # Main page
+│   │   │   └── ValueBets.tsx       # Value bets page
 │   │   ├── services/
 │   │   │   └── api.ts              # API client with auth
 │   │   ├── types/
 │   │   │   └── index.ts            # TypeScript types
-│   │   ├── App.tsx                 # Auth guards
+│   │   ├── App.tsx                 # Auth guards & routing
 │   │   └── main.tsx                # Entry point
 │   ├── Dockerfile
 │   ├── nginx.conf
@@ -134,10 +153,43 @@ pnpm run dev
 
 ### Backend (.env)
 ```env
+# Application
 ENV=development
 CLERK_DOMAIN=your-app.clerk.accounts.dev
-CORS_ORIGINS=http://localhost:5173
+CORS_ORIGINS=["http://localhost:5173"]
 USE_MOCK_DATA=true
+
+# Database
+DB_USER=bets_user
+DB_PASSWORD=bets_pass
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=bets_db
+
+# Telegram Notifications
+TELEGRAM_BOT_TOKEN=your-bot-token
+TELEGRAM_CHAT_ID=your-chat-id
+
+# Scheduler (Europe/Bucharest timezone)
+SCHEDULER_TIMEZONE=Europe/Bucharest
+DAILY_SCRAPE_HOUR=9
+DAILY_SCRAPE_MINUTE=0
+RESULTS_CHECK_HOUR=0
+RESULTS_CHECK_MINUTE=0
+
+# Value Betting Parameters
+MIN_EDGE_THRESHOLD=0.10    # 10% minimum edge
+MAX_VALUE_BETS=10          # Max bets per day
+DAILY_BUDGET_RON=50.0      # Daily betting budget
+
+# LLM for Match Research (optional)
+LLM_PROVIDER=deepseek      # or anthropic
+DEEPSEEK_API_KEY=your-key
+ANTHROPIC_API_KEY=your-key
+
+# Google Search API (for match research)
+GOOGLE_SEARCH_API_KEY=your-key
+GOOGLE_SEARCH_CX=your-cx
 ```
 
 ### Frontend (.env)
@@ -168,8 +220,37 @@ Returns list of available matches with odds.
 }
 ```
 
+### GET /api/matches/value
+Returns today's value bets (matches with ≥10% edge).
+
+```json
+{
+  "value_bets": [
+    {
+      "match_id": 123,
+      "home_team": "Barcelona",
+      "away_team": "Real Madrid",
+      "league": "La Liga",
+      "kickoff": "2026-01-19T20:00:00Z",
+      "best_bet": "Home",
+      "odds": 2.50,
+      "edge_percent": 15.2,
+      "model_probability": 0.52,
+      "implied_probability": 0.40,
+      "stake_ron": 12.50,
+      "potential_win_ron": 31.25,
+      "news_summary": "Key player returning from injury",
+      "key_factors": ["Home advantage", "Recent form"]
+    }
+  ],
+  "total_matches_analyzed": 150,
+  "daily_budget_ron": 50.0,
+  "min_edge_threshold": 10.0
+}
+```
+
 ### POST /api/analyze/{match_id}
-Analyzes a specific match using Poisson model and EV calculation.
+Analyzes a specific match using Dixon-Coles model and EV calculation.
 
 ```json
 {
@@ -192,6 +273,12 @@ Analyzes a specific match using Poisson model and EV calculation.
   }
 }
 ```
+
+### POST /api/jobs/value-bets/trigger
+Manually trigger the daily value bets job (scrape, analyze, send Telegram).
+
+### POST /api/jobs/results-checker/trigger
+Manually trigger the results checker job.
 
 ### GET /health
 Health check endpoint (no auth required).
@@ -237,13 +324,15 @@ pnpm test
 
 ## Algorithm Details
 
-### Poisson Model
-Calculates expected goals using:
+### Dixon-Coles Model
+Advanced Poisson-based model that calculates expected goals using team strength parameters:
 
 ```
 λ_home = League_Avg × Home_Advantage × Home_Attack × Away_Defense
 λ_away = League_Avg × Away_Attack × Home_Defense
 ```
+
+The Dixon-Coles correction adjusts for the underestimation of draws and low-scoring games in standard Poisson models.
 
 **Parameters:**
 - League Average Goals: 2.7 per match
@@ -270,18 +359,23 @@ where:
 
 ## Roadmap
 
-- [x] Poisson prediction model
+- [x] Dixon-Coles prediction model
 - [x] EV and Kelly Criterion calculations
 - [x] React TypeScript frontend
 - [x] Clerk authentication
 - [x] Docker containerization
 - [x] CI/CD pipeline
 - [x] Coolify deployment
-- [ ] PostgreSQL persistence
-- [ ] Live Superbet.ro scraping
-- [ ] Dixon-Coles model integration
-- [ ] Historical data analysis
-- [ ] Multi-league support
+- [x] PostgreSQL persistence with Alembic migrations
+- [x] Live Superbet.ro scraping (Playwright)
+- [x] Multi-league/worldwide football support
+- [x] Automated daily value bets (APScheduler)
+- [x] Telegram notifications
+- [x] Results tracking and P/L calculation
+- [x] LLM-powered match research (DeepSeek/Anthropic)
+- [ ] Historical performance analytics dashboard
+- [ ] Bankroll management tracking
+- [ ] Multiple bookmaker odds comparison
 
 ## Disclaimer
 
