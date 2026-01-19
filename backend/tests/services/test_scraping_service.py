@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlalchemy import select
 
-from app.db.models import League, Match, ScrapedOdds, ScrapeJob, Team
+from app.db.models import Competitor, League, Match, ScrapedOdds, ScrapeJob
 from app.repositories.odds_repository import OddsRepository
 from app.services.scraping_service import ScrapingService
 
@@ -18,17 +18,17 @@ async def create_test_match(session, match_id: int = 1) -> Match:
     session.add(league)
     await session.flush()  # Generate ID
 
-    team1 = Team(name="FCSB", league_id=league.id)
-    team2 = Team(name="CFR Cluj", league_id=league.id)
-    session.add_all([team1, team2])
+    competitor1 = Competitor(name="FCSB", league_id=league.id)
+    competitor2 = Competitor(name="CFR Cluj", league_id=league.id)
+    session.add_all([competitor1, competitor2])
     await session.flush()  # Generate IDs
 
     # Create match with explicit ID for test tracking
     match = Match(
         id=match_id,
         league_id=league.id,
-        home_team_id=team1.id,
-        away_team_id=team2.id,
+        home_competitor_id=competitor1.id,
+        away_competitor_id=competitor2.id,
         kickoff=datetime.now(timezone.utc) + timedelta(days=1),
         status="scheduled",
     )

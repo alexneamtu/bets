@@ -39,43 +39,60 @@ class League(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now)
 
-    teams: Mapped[list["Team"]] = relationship(back_populates="league")
+    competitors: Mapped[list["Competitor"]] = relationship(back_populates="league")
 
 
-class Team(Base):
-    __tablename__ = "teams"
+class Competitor(Base):
+    """
+    Generic competitor entity - can be a football team or tennis player.
+    Used for tracking ratings and match history across sports.
+    """
+
+    __tablename__ = "competitors"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100))
-    league_id: Mapped[int] = mapped_column(ForeignKey("leagues.id"))
+    sport: Mapped[str] = mapped_column(String(20), default="football")  # football, tennis
+    league_id: Mapped[Optional[int]] = mapped_column(ForeignKey("leagues.id"), nullable=True)
     attack_rating: Mapped[float] = mapped_column(Numeric(4, 3), default=1.0)
     defense_rating: Mapped[float] = mapped_column(Numeric(4, 3), default=1.0)
+    matches_analyzed: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now)
 
-    league: Mapped["League"] = relationship(back_populates="teams")
+    league: Mapped[Optional["League"]] = relationship(back_populates="competitors")
+    rating_snapshots: Mapped[list["RatingSnapshot"]] = relationship(back_populates="competitor")
 
-    __table_args__ = (UniqueConstraint("name", "league_id"),)
+    __table_args__ = (
+        UniqueConstraint("name", "sport"),
+        Index("idx_competitors_sport", "sport"),
+        CheckConstraint("sport IN ('football', 'tennis')", name="chk_sport"),
+    )
 
 
 class Match(Base):
     __tablename__ = "matches"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    league_id: Mapped[int] = mapped_column(ForeignKey("leagues.id"))
-    home_team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"))
-    away_team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"))
+    sport: Mapped[str] = mapped_column(String(20), default="football")
+    league_id: Mapped[Optional[int]] = mapped_column(ForeignKey("leagues.id"), nullable=True)
+    home_competitor_id: Mapped[int] = mapped_column(ForeignKey("competitors.id"))
+    away_competitor_id: Mapped[int] = mapped_column(ForeignKey("competitors.id"))
     kickoff: Mapped[datetime] = mapped_column(DateTime)
-    home_goals: Mapped[Optional[int]]
-    away_goals: Mapped[Optional[int]]
+    home_score: Mapped[Optional[int]]
+    away_score: Mapped[Optional[int]]
     status: Mapped[str] = mapped_column(String(20), default="scheduled")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now)
 
+    home_competitor: Mapped["Competitor"] = relationship(foreign_keys=[home_competitor_id])
+    away_competitor: Mapped["Competitor"] = relationship(foreign_keys=[away_competitor_id])
+
     __table_args__ = (
-        CheckConstraint("home_team_id != away_team_id", name="different_teams"),
+        CheckConstraint("home_competitor_id != away_competitor_id", name="different_competitors"),
         Index("idx_matches_kickoff", "kickoff"),
         Index("idx_matches_status", "status"),
+        Index("idx_matches_sport", "sport"),
     )
 
 
@@ -155,3 +172,27 @@ class Recommendation(Base):
         Index("idx_recommendations_date", "date"),
         Index("idx_recommendations_outcome", "outcome"),
     )
+
+
+class RatingSnapshot(Base):
+    """
+    Historical snapshots of competitor ratings.
+    Tracks how ratings evolve over time as more matches are analyzed.
+    """
+
+    __tablename__ = "rating_snapshots"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    competitor_id: Mapped[int] = mapped_column(ForeignKey("competitors.id", ondelete="CASCADE"))
+    attack_rating: Mapped[float] = mapped_column(Numeric(4, 3))
+    defense_rating: Mapped[float] = mapped_column(Numeric(4, 3))
+    matches_analyzed: Mapped[int] = mapped_column(Integer)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+    competitor: Mapped["Competitor"] = relationship(back_populates="rating_snapshots")
+
+    __table_args__ = (Index("idx_rating_snapshots_competitor", "competitor_id", "recorded_at"),)
+
+
+# Alias for backwards compatibility
+Team = Competitor
