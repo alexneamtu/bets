@@ -2,10 +2,11 @@
 
 import asyncio
 import logging
+import re
+from datetime import datetime, timedelta
 from functools import wraps
 from typing import Any, Callable, TypeVar, cast
 
-from bs4 import BeautifulSoup
 from playwright.async_api import Browser, Page, Playwright, async_playwright
 
 from app.config import settings
@@ -57,10 +58,21 @@ def retry_on_timeout(max_retries: int = 2, delay: float = 5.0) -> Callable[[F], 
 class SuperbetScraper:
     """Scrapes 1X2 odds from Superbet.ro - all football matches"""
 
-    # Main football page with all leagues
-    SUPERBET_URL = "https://www.superbet.ro/sport/fotbal"
-    LIGA1_URL = "https://www.superbet.ro/sport/fotbal/romania/liga-1"
+    # Updated URL for current site structure
+    SUPERBET_URL = "https://superbet.ro/pariuri-sportive/fotbal/astazi"
+    LIGA1_URL = "https://superbet.ro/pariuri-sportive/fotbal/romania/superliga/toate"
     TIMEOUT_MS = settings.scraping_timeout * 1000
+
+    # CSS Selectors for current Superbet site (2026)
+    SELECTORS = {
+        "event_row": ".e2e-event-row",
+        "team1": ".e2e-event-team1-name",
+        "team2": ".e2e-event-team2-name",
+        "time": ".event-time",
+        "odds_button": ".odd-offer__odd-button",
+        "league_header": ".e2e-event-group-header",
+        "league_title": ".sds-section-title__left h2",
+    }
 
     async def scrape_all_football(self) -> list[dict[str, Any]]:
         """Scrape all football matches with 1X2 odds"""
@@ -117,28 +129,17 @@ class SuperbetScraper:
             # Scroll to load more matches (lazy loading)
             await self._scroll_to_load_all(page)
 
+            # Wait for event rows to appear
             try:
-                await page.wait_for_selector(".match-row", timeout=10000, state="visible")
+                await page.wait_for_selector(
+                    self.SELECTORS["event_row"], timeout=15000, state="visible"
+                )
             except Exception:
-                logger.warning("No match rows found on page")
+                logger.warning("No event rows found on page")
                 return []
 
-            match_rows = await page.query_selector_all(".match-row")
-            if not match_rows:
-                return []
-
-            matches = []
-
-            for row in match_rows:
-                try:
-                    row_html = await row.inner_html()
-                    match_data = self._parse_match_row(f"<div class='match-row'>{row_html}</div>")
-                    # Try to get league from context
-                    match_data["league"] = await self._get_league_for_row(row, page)
-                    matches.append(match_data)
-                except ScrapingParseException as e:
-                    logger.warning(f"Skipping invalid match row: {e}")
-                    continue
+            # Extract matches using JavaScript for reliability
+            matches = await self._extract_matches_js(page)
 
             logger.info(f"Successfully scraped {len(matches)} matches")
             return matches
@@ -148,7 +149,11 @@ class SuperbetScraper:
         except Exception as e:
             if isinstance(
                 e,
-                (ScrapingBlockedException, ScrapingParseException, ScrapingTimeoutException),
+                (
+                    ScrapingBlockedException,
+                    ScrapingParseException,
+                    ScrapingTimeoutException,
+                ),
             ):
                 raise
             logger.error(f"Unexpected scraping error: {e}")
@@ -156,82 +161,150 @@ class SuperbetScraper:
 
     async def _scroll_to_load_all(self, page: Page) -> None:
         """Scroll page to trigger lazy loading of all matches"""
-        for _ in range(5):  # Scroll 5 times
-            await page.evaluate("window.scrollBy(0, 1000)")
-            await asyncio.sleep(0.5)
+        for _ in range(8):  # Scroll 8 times to load more content
+            await page.evaluate("window.scrollBy(0, 800)")
+            await asyncio.sleep(0.3)
         # Scroll back to top
         await page.evaluate("window.scrollTo(0, 0)")
         await asyncio.sleep(0.5)
 
-    async def _get_league_for_row(self, row: Any, page: Page) -> str:
-        """Try to extract league name for a match row"""
-        try:
-            # Look for league header above the match row
-            league_elem = await row.evaluate("""(el) => {
-                    let prev = el.previousElementSibling;
-                    while (prev) {
-                        if (prev.classList.contains('league-header') ||
-                            prev.classList.contains('competition-name')) {
-                            return prev.textContent;
+    async def _extract_matches_js(self, page: Page) -> list[dict[str, Any]]:
+        """Extract match data using JavaScript for better reliability"""
+        matches_data = await page.evaluate("""
+            () => {
+                const matches = [];
+                const eventRows = document.querySelectorAll('.e2e-event-row');
+
+                // Build a map of league headers to their positions
+                const leagueHeaders = document.querySelectorAll('.e2e-event-group-header');
+
+                eventRows.forEach((row) => {
+                    try {
+                        const team1Elem = row.querySelector('.e2e-event-team1-name');
+                        const team2Elem = row.querySelector('.e2e-event-team2-name');
+                        const timeElem = row.querySelector('.event-time');
+                        const oddButtons = row.querySelectorAll('.odd-offer__odd-button');
+
+                        if (!team1Elem || !team2Elem || oddButtons.length < 3) {
+                            return;
                         }
-                        prev = prev.previousElementSibling;
+
+                        const team1 = team1Elem.textContent?.trim();
+                        const team2 = team2Elem.textContent?.trim();
+                        const timeText = timeElem?.textContent?.trim() || '';
+
+                        // Extract odds - each button has spans, second span is the value
+                        const odds = [];
+                        oddButtons.forEach((btn, i) => {
+                            if (i < 3) {
+                                const spans = btn.querySelectorAll('span');
+                                if (spans.length >= 2) {
+                                    odds.push(parseFloat(spans[1].textContent?.trim()) || 0);
+                                }
+                            }
+                        });
+
+                        if (odds.length < 3 || odds.some(o => o <= 1.0)) {
+                            return;
+                        }
+
+                        // Find league by looking at parent structure
+                        let league = 'Unknown';
+                        let parent = row.parentElement;
+                        while (parent && !league.includes(' - ')) {
+                            const header = parent.querySelector('.sds-section-title__left h2');
+                            if (header && header.textContent.includes(' - ')) {
+                                league = header.textContent.trim();
+                                break;
+                            }
+                            // Check for group header wrapper
+                            if (parent.classList.contains('e2e-event-group-header')) {
+                                const h2 = parent.querySelector('h2');
+                                if (h2) {
+                                    league = h2.textContent.trim();
+                                    break;
+                                }
+                            }
+                            parent = parent.parentElement;
+                        }
+
+                        // Alternative: look for preceding h2
+                        if (league === 'Unknown') {
+                            const allH2s = document.querySelectorAll('h2');
+                            const rowRect = row.getBoundingClientRect();
+                            for (let i = allH2s.length - 1; i >= 0; i--) {
+                                const h2Rect = allH2s[i].getBoundingClientRect();
+                                if (h2Rect.top < rowRect.top &&
+                                    allH2s[i].textContent.includes(' - ')) {
+                                    league = allH2s[i].textContent.trim();
+                                    break;
+                                }
+                            }
+                        }
+
+                        matches.push({
+                            home_team: team1,
+                            away_team: team2,
+                            home_win_odds: odds[0],
+                            draw_odds: odds[1],
+                            away_win_odds: odds[2],
+                            kickoff: timeText,
+                            league: league
+                        });
+                    } catch (e) {
+                        // Skip this row
                     }
-                    return null;
-                }""")
-            if league_elem:
-                return str(league_elem).strip()
-        except Exception:
-            pass
-        return "Unknown"
+                });
 
-    def _parse_match_row(self, row_html: str) -> dict[str, Any]:
-        """Parse a single match row from HTML"""
-        try:
-            soup = BeautifulSoup(row_html, "html.parser")
-
-            home_elem = soup.find("div", class_="team-home")
-            away_elem = soup.find("div", class_="team-away")
-            if not home_elem or not away_elem:
-                raise ScrapingParseException("Team elements not found")
-
-            home_team = home_elem.get_text(strip=True)
-            away_team = away_elem.get_text(strip=True)
-
-            odds_container = soup.find("div", class_="odds")
-            if not odds_container:
-                raise ScrapingParseException("Odds container not found")
-
-            home_odd_elem = odds_container.find("span", class_="odd-home")
-            draw_odd_elem = odds_container.find("span", class_="odd-draw")
-            away_odd_elem = odds_container.find("span", class_="odd-away")
-
-            if not all([home_odd_elem, draw_odd_elem, away_odd_elem]):
-                raise ScrapingParseException("Odds elements not found")
-
-            assert home_odd_elem is not None
-            assert draw_odd_elem is not None
-            assert away_odd_elem is not None
-            home_odds = float(home_odd_elem.get_text(strip=True))
-            draw_odds = float(draw_odd_elem.get_text(strip=True))
-            away_odds = float(away_odd_elem.get_text(strip=True))
-
-            self._validate_odds(home_odds, draw_odds, away_odds)
-
-            kickoff_elem = soup.find("div", class_="kickoff")
-            kickoff = kickoff_elem.get_text(strip=True) if kickoff_elem else None
-
-            return {
-                "home_team": home_team,
-                "away_team": away_team,
-                "home_win_odds": home_odds,
-                "draw_odds": draw_odds,
-                "away_win_odds": away_odds,
-                "kickoff": kickoff,
-                "league": "Unknown",  # Will be set by caller
+                return matches;
             }
+        """)
 
-        except (ValueError, AttributeError) as e:
-            raise ScrapingParseException(f"Failed to parse match row: {e}")
+        # Post-process: parse kickoff times and validate
+        valid_matches = []
+        for match in matches_data:
+            try:
+                self._validate_odds(
+                    match["home_win_odds"], match["draw_odds"], match["away_win_odds"]
+                )
+                match["kickoff"] = self._parse_kickoff_time(match["kickoff"])
+                valid_matches.append(match)
+            except (ScrapingParseException, ValueError) as e:
+                logger.debug(f"Skipping invalid match: {e}")
+                continue
+
+        # Remove duplicates (same teams can appear in "Top events" and regular list)
+        seen = set()
+        unique_matches = []
+        for match in valid_matches:
+            key = (match["home_team"], match["away_team"])
+            if key not in seen:
+                seen.add(key)
+                unique_matches.append(match)
+
+        return unique_matches
+
+    def _parse_kickoff_time(self, time_text: str) -> str:
+        """Parse kickoff time text to ISO format"""
+        if not time_text:
+            return ""
+
+        # Handle "astăzi, 20:00" or "mâine, 15:00" format
+        time_text = time_text.lower().strip()
+        time_match = re.search(r"(\d{1,2}):(\d{2})", time_text)
+
+        if not time_match:
+            return time_text
+
+        hour = int(time_match.group(1))
+        minute = int(time_match.group(2))
+
+        today = datetime.now().replace(hour=hour, minute=minute, second=0, microsecond=0)
+
+        if "mâine" in time_text or "maine" in time_text:
+            today += timedelta(days=1)
+
+        return today.isoformat()
 
     def _validate_odds(self, home: float, draw: float, away: float) -> None:
         """Validate odds are reasonable"""
