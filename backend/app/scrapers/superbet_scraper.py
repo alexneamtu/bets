@@ -10,11 +10,7 @@ from typing import Any, Callable, TypeVar, cast
 from playwright.async_api import Browser, Page, Playwright, async_playwright
 
 from app.config import settings
-from app.scrapers.browser_config import (
-    configure_page_stealth,
-    create_stealth_context,
-    get_browser_launch_options,
-)
+from app.scrapers.browser_config import get_browser_launch_options
 from app.scrapers.exceptions import (
     ScrapingBlockedException,
     ScrapingParseException,
@@ -101,9 +97,13 @@ class SuperbetScraper:
 
     async def _scrape_with_browser(self, browser: Browser, url: str) -> list[dict[str, Any]]:
         """Scrape matches using browser instance"""
-        context = await create_stealth_context(browser)
+        # Use lighter stealth - full stealth breaks Vue.js rendering
+        context = await browser.new_context(
+            viewport={"width": 1920, "height": 1080},
+            locale="ro-RO",
+            timezone_id="Europe/Bucharest",
+        )
         page = await context.new_page()
-        await configure_page_stealth(page)
         try:
             matches = await self._navigate_and_scrape(page, url)
             return matches
@@ -115,7 +115,8 @@ class SuperbetScraper:
     async def _navigate_and_scrape(self, page: Page, url: str) -> list[dict[str, Any]]:
         """Navigate to Superbet and scrape matches"""
         try:
-            response = await page.goto(url, wait_until="networkidle", timeout=self.TIMEOUT_MS)
+            # Use domcontentloaded instead of networkidle (which can timeout)
+            response = await page.goto(url, wait_until="domcontentloaded", timeout=self.TIMEOUT_MS)
 
             if response is None or response.status != 200:
                 raise ScrapingBlockedException(
@@ -161,12 +162,17 @@ class SuperbetScraper:
 
     async def _scroll_to_load_all(self, page: Page) -> None:
         """Scroll page to trigger lazy loading of all matches"""
-        for _ in range(8):  # Scroll 8 times to load more content
-            await page.evaluate("window.scrollBy(0, 800)")
-            await asyncio.sleep(0.3)
+        # Wait for initial content to render
+        await asyncio.sleep(2)
+
+        # Scroll down multiple times to load lazy content
+        for _ in range(15):  # Scroll 15 times to load more content
+            await page.evaluate("window.scrollBy(0, 600)")
+            await asyncio.sleep(0.4)
+
         # Scroll back to top
         await page.evaluate("window.scrollTo(0, 0)")
-        await asyncio.sleep(0.5)
+        await asyncio.sleep(1)
 
     async def _extract_matches_js(self, page: Page) -> list[dict[str, Any]]:
         """Extract match data using JavaScript for better reliability"""
