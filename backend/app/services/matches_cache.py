@@ -22,6 +22,7 @@ def _get_repository(session: AsyncSession) -> "MatchCacheRepository":
 
     return MatchCacheRepository(session)
 
+
 # Cache file locations
 CACHE_DIR = Path(settings.data_dir)
 CACHE_FILE = CACHE_DIR / "scraped_matches.json"

@@ -212,7 +212,9 @@ class ScrapedMatchCache(Base):
     draw_odds: Mapped[Optional[float]] = mapped_column(Numeric(6, 2), nullable=True)
     away_odds: Mapped[float] = mapped_column(Numeric(6, 2))
     scraped_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
-    match_data: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # Full JSON for extra fields
+    match_data: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True
+    )  # Full JSON for extra fields
 
     __table_args__ = (
         UniqueConstraint("sport", "home_team", "away_team", "kickoff", name="uq_match_cache"),

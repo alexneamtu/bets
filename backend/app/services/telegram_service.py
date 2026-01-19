@@ -94,7 +94,9 @@ def _generate_ticket_recommendation(value_bets: list[ValueBet]) -> str:
 
         ticket += "─" * 25 + "\n"
         ticket += f"<b>Combined odds:</b> {alt_combined_odds:.2f}\n"
-        ticket += f"<b>Stake:</b> {total_system_stake} RON → <b>Win: {alt_potential_win:.0f} RON</b>\n"
+        ticket += (
+            f"<b>Stake:</b> {total_system_stake} RON → <b>Win: {alt_potential_win:.0f} RON</b>\n"
+        )
         ticket += f"<i>({num_combos} combos × {system_stake_per_combo} RON)</i>\n"
 
     return ticket
@@ -144,34 +146,42 @@ class TelegramService:
         unified_bets: list[dict[str, Any]] = []
 
         for bet in value_bets:
-            unified_bets.append({
-                "sport": "football",
-                "icon": "⚽",
-                "home": bet.home_team,
-                "away": bet.away_team,
-                "bet_code": "1" if bet.best_bet == "Home" else ("2" if bet.best_bet == "Away" else "X"),
-                "odds": bet.odds,
-                "edge": bet.edge_percent,
-                "kickoff": bet.kickoff.strftime("%H:%M") if hasattr(bet.kickoff, "strftime") else "",
-                "news": bet.news_summary,
-                "original": bet,
-            })
+            unified_bets.append(
+                {
+                    "sport": "football",
+                    "icon": "⚽",
+                    "home": bet.home_team,
+                    "away": bet.away_team,
+                    "bet_code": (
+                        "1" if bet.best_bet == "Home" else ("2" if bet.best_bet == "Away" else "X")
+                    ),
+                    "odds": bet.odds,
+                    "edge": bet.edge_percent,
+                    "kickoff": (
+                        bet.kickoff.strftime("%H:%M") if hasattr(bet.kickoff, "strftime") else ""
+                    ),
+                    "news": bet.news_summary,
+                    "original": bet,
+                }
+            )
 
         if tennis_value_bets:
             for tb in tennis_value_bets:
                 if tb.edge_percent >= min_edge:
-                    unified_bets.append({
-                        "sport": "tennis",
-                        "icon": "🎾",
-                        "home": tb.player1,
-                        "away": tb.player2,
-                        "bet_code": "1" if tb.best_bet == "Player 1" else "2",
-                        "odds": tb.odds,
-                        "edge": tb.edge_percent,
-                        "kickoff": "",
-                        "news": None,
-                        "original": tb,
-                    })
+                    unified_bets.append(
+                        {
+                            "sport": "tennis",
+                            "icon": "🎾",
+                            "home": tb.player1,
+                            "away": tb.player2,
+                            "bet_code": "1" if tb.best_bet == "Player 1" else "2",
+                            "odds": tb.odds,
+                            "edge": tb.edge_percent,
+                            "kickoff": "",
+                            "news": None,
+                            "original": tb,
+                        }
+                    )
 
         # Sort by edge descending
         unified_bets.sort(key=lambda x: x["edge"], reverse=True)
@@ -188,8 +198,12 @@ class TelegramService:
 
             for i, item in enumerate(unified_bets, 1):
                 kickoff_str = f" ({item['kickoff']})" if item["kickoff"] else ""
-                message += f"<b>{i}.</b> {item['icon']} {item['home']} vs {item['away']}{kickoff_str}\n"
-                message += f"   {item['bet_code']} @ {item['odds']:.2f} | Edge: {item['edge']:.0f}%\n"
+                message += (
+                    f"<b>{i}.</b> {item['icon']} {item['home']} vs {item['away']}{kickoff_str}\n"
+                )
+                message += (
+                    f"   {item['bet_code']} @ {item['odds']:.2f} | Edge: {item['edge']:.0f}%\n"
+                )
 
                 if item["news"]:
                     summary = item["news"][:80] + "..." if len(item["news"]) > 80 else item["news"]
