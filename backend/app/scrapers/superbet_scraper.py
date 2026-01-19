@@ -127,9 +127,6 @@ class SuperbetScraper:
             if "captcha" in content.lower() or "blocked" in content.lower():
                 raise ScrapingBlockedException("Captcha or block page detected")
 
-            # Scroll to load more matches (lazy loading)
-            await self._scroll_to_load_all(page)
-
             # Wait for event rows to appear
             try:
                 await page.wait_for_selector(
@@ -139,8 +136,8 @@ class SuperbetScraper:
                 logger.warning("No event rows found on page")
                 return []
 
-            # Extract matches using JavaScript for reliability
-            matches = await self._extract_matches_js(page)
+            # Scroll and collect matches (virtual scroller only renders visible items)
+            matches = await self._scroll_and_collect_matches(page)
 
             logger.info(f"Successfully scraped {len(matches)} matches")
             return matches
@@ -160,29 +157,18 @@ class SuperbetScraper:
             logger.error(f"Unexpected scraping error: {e}")
             raise ScrapingParseException(f"Scraping failed: {e}")
 
-    async def _scroll_to_load_all(self, page: Page) -> None:
-        """Scroll page to trigger lazy loading of all matches"""
+    async def _scroll_and_collect_matches(self, page: Page) -> list[dict[str, Any]]:
+        """Scroll through page and collect matches from virtual scroller"""
         # Wait for initial content to render
-        await asyncio.sleep(2)
+        await asyncio.sleep(3)
 
-        # Scroll down multiple times to load lazy content
-        for _ in range(15):  # Scroll 15 times to load more content
-            await page.evaluate("window.scrollBy(0, 600)")
-            await asyncio.sleep(0.4)
+        all_matches: dict[tuple[str, str], dict[str, Any]] = {}
 
-        # Scroll back to top
-        await page.evaluate("window.scrollTo(0, 0)")
-        await asyncio.sleep(1)
-
-    async def _extract_matches_js(self, page: Page) -> list[dict[str, Any]]:
-        """Extract match data using JavaScript for better reliability"""
-        matches_data = await page.evaluate("""
+        # JavaScript to extract currently visible matches
+        extract_js = """
             () => {
                 const matches = [];
                 const eventRows = document.querySelectorAll('.e2e-event-row');
-
-                // Build a map of league headers to their positions
-                const leagueHeaders = document.querySelectorAll('.e2e-event-group-header');
 
                 eventRows.forEach((row) => {
                     try {
@@ -199,7 +185,7 @@ class SuperbetScraper:
                         const team2 = team2Elem.textContent?.trim();
                         const timeText = timeElem?.textContent?.trim() || '';
 
-                        // Extract odds - each button has spans, second span is the value
+                        // Extract odds from buttons
                         const odds = [];
                         oddButtons.forEach((btn, i) => {
                             if (i < 3) {
@@ -214,38 +200,16 @@ class SuperbetScraper:
                             return;
                         }
 
-                        // Find league by looking at parent structure
+                        // Find league from section header
                         let league = 'Unknown';
                         let parent = row.parentElement;
-                        while (parent && !league.includes(' - ')) {
+                        while (parent) {
                             const header = parent.querySelector('.sds-section-title__left h2');
                             if (header && header.textContent.includes(' - ')) {
                                 league = header.textContent.trim();
                                 break;
                             }
-                            // Check for group header wrapper
-                            if (parent.classList.contains('e2e-event-group-header')) {
-                                const h2 = parent.querySelector('h2');
-                                if (h2) {
-                                    league = h2.textContent.trim();
-                                    break;
-                                }
-                            }
                             parent = parent.parentElement;
-                        }
-
-                        // Alternative: look for preceding h2
-                        if (league === 'Unknown') {
-                            const allH2s = document.querySelectorAll('h2');
-                            const rowRect = row.getBoundingClientRect();
-                            for (let i = allH2s.length - 1; i >= 0; i--) {
-                                const h2Rect = allH2s[i].getBoundingClientRect();
-                                if (h2Rect.top < rowRect.top &&
-                                    allH2s[i].textContent.includes(' - ')) {
-                                    league = allH2s[i].textContent.trim();
-                                    break;
-                                }
-                            }
                         }
 
                         matches.push({
@@ -264,31 +228,33 @@ class SuperbetScraper:
 
                 return matches;
             }
-        """)
+        """
 
-        # Post-process: parse kickoff times and validate
-        valid_matches = []
-        for match in matches_data:
-            try:
-                self._validate_odds(
-                    match["home_win_odds"], match["draw_odds"], match["away_win_odds"]
-                )
-                match["kickoff"] = self._parse_kickoff_time(match["kickoff"])
-                valid_matches.append(match)
-            except (ScrapingParseException, ValueError) as e:
-                logger.debug(f"Skipping invalid match: {e}")
-                continue
+        # Scroll through page collecting matches at each position
+        # Page can be ~10000px tall, scroll in 400px increments
+        for i in range(40):
+            await page.evaluate(f"window.scrollTo(0, {i * 400})")
+            await asyncio.sleep(0.25)
 
-        # Remove duplicates (same teams can appear in "Top events" and regular list)
-        seen = set()
-        unique_matches = []
-        for match in valid_matches:
-            key = (match["home_team"], match["away_team"])
-            if key not in seen:
-                seen.add(key)
-                unique_matches.append(match)
+            # Extract visible matches at this scroll position
+            visible_matches = await page.evaluate(extract_js)
 
-        return unique_matches
+            for match in visible_matches:
+                key = (match["home_team"], match["away_team"])
+                if key not in all_matches:
+                    try:
+                        self._validate_odds(
+                            match["home_win_odds"],
+                            match["draw_odds"],
+                            match["away_win_odds"],
+                        )
+                        match["kickoff"] = self._parse_kickoff_time(match["kickoff"])
+                        all_matches[key] = match
+                    except (ScrapingParseException, ValueError) as e:
+                        logger.debug(f"Skipping invalid match: {e}")
+                        continue
+
+        return list(all_matches.values())
 
     def _parse_kickoff_time(self, time_text: str) -> str:
         """Parse kickoff time text to ISO format"""
