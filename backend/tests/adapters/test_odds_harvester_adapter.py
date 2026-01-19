@@ -24,10 +24,14 @@ def reset_service():
 
 
 @pytest.mark.asyncio
+@patch("app.adapters.odds_harvester_adapter.load_tennis_from_cache")
 @patch("app.adapters.odds_harvester_adapter.load_matches_from_cache")
-async def test_get_matches_returns_empty_when_service_not_configured(mock_load_cache: MagicMock):
+async def test_get_matches_returns_empty_when_service_not_configured(
+    mock_load_cache: MagicMock, mock_load_tennis: MagicMock
+):
     """Should return empty list when no service configured and no cache"""
     mock_load_cache.return_value = ([], None)  # No cached data
+    mock_load_tennis.return_value = ([], None)  # No cached tennis data
     matches = await get_matches()
 
     # Without service or cache, returns empty list (no mock data)
@@ -71,10 +75,14 @@ async def test_get_matches_uses_scraping_service_when_configured():
 
 
 @pytest.mark.asyncio
+@patch("app.adapters.odds_harvester_adapter.load_tennis_from_cache")
 @patch("app.adapters.odds_harvester_adapter.load_matches_from_cache")
-async def test_get_matches_returns_empty_on_service_error(mock_load_cache: MagicMock):
+async def test_get_matches_returns_empty_on_service_error(
+    mock_load_cache: MagicMock, mock_load_tennis: MagicMock
+):
     """Should return empty list when service raises exception and no cache"""
     mock_load_cache.return_value = ([], None)  # No cached data
+    mock_load_tennis.return_value = ([], None)  # No cached tennis data
     mock_service = AsyncMock()
     mock_service.get_matches.side_effect = Exception("Service error")
 
@@ -87,10 +95,14 @@ async def test_get_matches_returns_empty_on_service_error(mock_load_cache: Magic
 
 
 @pytest.mark.asyncio
+@patch("app.adapters.odds_harvester_adapter.load_tennis_from_cache")
 @patch("app.adapters.odds_harvester_adapter.load_matches_from_cache")
-async def test_get_matches_returns_empty_when_service_returns_empty(mock_load_cache: MagicMock):
+async def test_get_matches_returns_empty_when_service_returns_empty(
+    mock_load_cache: MagicMock, mock_load_tennis: MagicMock
+):
     """Should return empty list when service returns no matches and no cache"""
     mock_load_cache.return_value = ([], None)  # No cached data
+    mock_load_tennis.return_value = ([], None)  # No cached tennis data
     mock_service = AsyncMock()
     mock_response = MagicMock()
     mock_response.matches = []
@@ -105,10 +117,14 @@ async def test_get_matches_returns_empty_when_service_returns_empty(mock_load_ca
 
 
 @pytest.mark.asyncio
+@patch("app.adapters.odds_harvester_adapter.load_tennis_from_cache")
 @patch("app.adapters.odds_harvester_adapter.load_matches_from_cache")
-async def test_clear_scraping_service_stops_using_service(mock_load_cache: MagicMock):
+async def test_clear_scraping_service_stops_using_service(
+    mock_load_cache: MagicMock, mock_load_tennis: MagicMock
+):
     """Should stop using service after clearing it"""
     mock_load_cache.return_value = ([], None)  # No cached data
+    mock_load_tennis.return_value = ([], None)  # No cached tennis data
     mock_service = AsyncMock()
     set_scraping_service(mock_service)
 

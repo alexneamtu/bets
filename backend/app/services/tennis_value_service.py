@@ -41,9 +41,9 @@ def calculate_tennis_model_probabilities(
     # Favorite-longshot bias correction
     # For close matches (ratio ~1.0): minimal adjustment
     # For lopsided matches (ratio > 2.0): larger adjustment
-    # Max adjustment of 5% probability shift toward favorite
+    # Max adjustment of 8% probability shift toward favorite
     if odds_ratio > 1.3:
-        bias_adjustment = min(0.05, (odds_ratio - 1.0) * 0.025)
+        bias_adjustment = min(0.08, (odds_ratio - 1.0) * 0.04)
 
         if player1_odds < player2_odds:
             # Player 1 is favorite
