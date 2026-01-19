@@ -115,9 +115,7 @@ def find_value_bets(
             # Parse kickoff
             kickoff_str = match.get("kickoff", "")
             try:
-                kickoff = (
-                    datetime.fromisoformat(kickoff_str) if kickoff_str else datetime.now()
-                )
+                kickoff = datetime.fromisoformat(kickoff_str) if kickoff_str else datetime.now()
             except (ValueError, TypeError):
                 kickoff = datetime.now()
 

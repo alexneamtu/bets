@@ -58,6 +58,7 @@ if settings.sentry_dsn:
         before_send=lambda event, hint: event if settings.env == "production" else None,
     )
 
+
 # Lifespan context manager for startup/shutdown
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -488,7 +489,9 @@ async def get_value_bets(
                 away_team=bet.away_team,
                 league=bet.league,
                 kickoff=(
-                    bet.kickoff.isoformat() if hasattr(bet.kickoff, "isoformat") else str(bet.kickoff)
+                    bet.kickoff.isoformat()
+                    if hasattr(bet.kickoff, "isoformat")
+                    else str(bet.kickoff)
                 ),
                 home_odds=bet.home_odds,
                 draw_odds=bet.draw_odds,
