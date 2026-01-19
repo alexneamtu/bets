@@ -103,9 +103,54 @@ export interface ValueBet {
   key_factors?: string[];
 }
 
+// Ticket types
+export interface TicketSelection {
+  home_team: string;
+  away_team: string;
+  bet_code: string; // "1", "X", or "2"
+  odds: number;
+  edge_percent: number;
+}
+
+export interface TicketRecommendation {
+  ticket_type: "accumulator" | "system";
+  selections: TicketSelection[];
+  combined_odds: number;
+  stake_ron: number;
+  potential_win_ron: number;
+  description: string;
+}
+
+export interface TicketResult {
+  date: string;
+  ticket_type: string;
+  selections_won: number;
+  selections_total: number;
+  combined_odds: number;
+  stake_ron: number;
+  profit_ron: number;
+  won: boolean;
+}
+
+export interface TicketStats {
+  total_tickets: number;
+  won_tickets: number;
+  win_rate: number;
+  total_staked: number;
+  total_profit: number;
+  roi: number;
+}
+
 export interface ValueBetsResponse {
   value_bets: ValueBet[];
   total_matches_analyzed: number;
   daily_budget_ron: number;
   min_edge_threshold: number;
+  recommended_ticket?: TicketRecommendation;
+  alternative_ticket?: TicketRecommendation;
+}
+
+export interface TicketResultsResponse {
+  results: TicketResult[];
+  stats: TicketStats;
 }
