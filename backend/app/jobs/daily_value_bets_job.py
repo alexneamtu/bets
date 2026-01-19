@@ -6,9 +6,10 @@ from datetime import date
 from app.adapters.news_sentiment_adapter import fetch_match_research
 from app.config import settings
 from app.scrapers.superbet_scraper import SuperbetScraper
-from app.services.matches_cache import save_matches_to_cache
+from app.services.matches_cache import save_matches_to_cache, save_tennis_to_cache
 from app.services.scheduler_service import get_scheduler
 from app.services.telegram_service import get_telegram_service
+from app.services.tennis_value_service import find_tennis_value_bets
 from app.services.value_filter_service import find_value_bets
 
 logger = logging.getLogger(__name__)
@@ -19,21 +20,33 @@ async def run_daily_value_bets_job() -> None:
     logger.info("Starting daily value bets job")
 
     try:
-        # 1. Scrape all football matches
         scraper = SuperbetScraper()
-        matches = await scraper.scrape_all_football()
-        logger.info(f"Scraped {len(matches)} matches")
 
-        if not matches:
+        # 1. Scrape all football matches
+        matches = await scraper.scrape_all_football()
+        logger.info(f"Scraped {len(matches)} football matches")
+
+        # 1.1 Scrape tennis matches
+        tennis_matches = await scraper.scrape_all_tennis()
+        logger.info(f"Scraped {len(tennis_matches)} tennis matches")
+
+        if not matches and not tennis_matches:
             logger.warning("No matches scraped, skipping")
             return
 
         # 1.5 Save to cache for API access
-        save_matches_to_cache(matches)
+        if matches:
+            save_matches_to_cache(matches)
+        if tennis_matches:
+            save_tennis_to_cache(tennis_matches)
 
-        # 2. Find value bets
-        value_bets = find_value_bets(matches)
-        logger.info(f"Found {len(value_bets)} value bets")
+        # 2. Find football value bets
+        value_bets = find_value_bets(matches) if matches else []
+        logger.info(f"Found {len(value_bets)} football value bets")
+
+        # 2.1 Find tennis value bets
+        tennis_value_bets = find_tennis_value_bets(tennis_matches) if tennis_matches else []
+        logger.info(f"Found {len(tennis_value_bets)} tennis value bets")
 
         # 3. Enhance top bets with LLM news (only for value bets to save credits)
         for bet in value_bets:
@@ -70,6 +83,7 @@ async def run_daily_value_bets_job() -> None:
             value_bets=value_bets,
             target_date=date.today(),
             yesterday_summary=yesterday_summary,
+            tennis_value_bets=tennis_value_bets,
         )
 
         # 6. Save recommendations to database (placeholder)

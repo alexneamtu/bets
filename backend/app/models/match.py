@@ -208,3 +208,68 @@ class ValueBetsResponse(BaseModel):
     min_edge_threshold: float
     recommended_ticket: Optional[TicketRecommendation] = None
     alternative_ticket: Optional[TicketRecommendation] = None
+
+
+# Tennis models
+class TennisOdds(BaseModel):
+    """Betting odds for tennis head-to-head market"""
+
+    player1_win: float = Field(..., alias="1", description="Odds for player 1 win", gt=1.0, lt=100.0)
+    player2_win: float = Field(..., alias="2", description="Odds for player 2 win", gt=1.0, lt=100.0)
+
+    model_config = ConfigDict(
+        populate_by_name=True,
+        json_schema_extra={"example": {"1": 1.45, "2": 2.75}},
+    )
+
+
+class TennisMatch(BaseModel):
+    """Tennis match data with odds"""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "id": 1,
+                "player1": "Novak Djokovic",
+                "player2": "Carlos Alcaraz",
+                "odds": {"1": 1.65, "2": 2.25},
+                "kickoff": "2026-01-20T14:00:00Z",
+                "tournament": "ATP - Australian Open",
+            }
+        }
+    )
+
+    id: int = Field(..., gt=0)
+    player1: str = Field(..., min_length=1, max_length=100)
+    player2: str = Field(..., min_length=1, max_length=100)
+    odds: TennisOdds
+    kickoff: str
+    tournament: str = "ATP Tour"
+
+
+class TennisValueBetResponse(BaseModel):
+    """Response model for a tennis value bet."""
+
+    match_id: int
+    player1: str
+    player2: str
+    tournament: str
+    kickoff: str
+    player1_odds: float
+    player2_odds: float
+    best_bet: str  # "Player 1" or "Player 2"
+    odds: float
+    edge_percent: float
+    model_probability: float
+    implied_probability: float
+    stake_ron: float
+    potential_win_ron: float
+
+
+class TennisValueBetsResponse(BaseModel):
+    """Response model for tennis value bets endpoint."""
+
+    value_bets: list[TennisValueBetResponse]
+    total_matches_analyzed: int
+    daily_budget_ron: float
+    min_edge_threshold: float

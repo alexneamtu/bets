@@ -9,6 +9,7 @@ from telegram import Bot
 from telegram.error import TelegramError
 
 from app.config import settings
+from app.models.match import TennisValueBetResponse
 from app.services.value_filter_service import ValueBet
 
 logger = logging.getLogger(__name__)
@@ -104,13 +105,14 @@ class TelegramService:
         value_bets: list[ValueBet],
         target_date: date,
         yesterday_summary: Optional[dict[str, Any]] = None,
+        tennis_value_bets: Optional[list[TennisValueBetResponse]] = None,
     ) -> bool:
         """Send daily value bets notification."""
-        if not value_bets:
-            message = f"<b>⚽ Value Bets ({target_date.strftime('%b %d')})</b>\n\n"
-            message += "No value bets found today."
-        else:
-            message = f"<b>⚽ Value Bets ({target_date.strftime('%b %d')})</b>\n"
+        message = f"<b>🎯 Value Bets ({target_date.strftime('%b %d')})</b>\n"
+
+        # Football section
+        if value_bets:
+            message += "\n<b>⚽ FOOTBALL</b>\n"
 
             # Add recommended playable ticket at the top
             ticket_recommendation = _generate_ticket_recommendation(value_bets)
@@ -118,8 +120,7 @@ class TelegramService:
                 message += ticket_recommendation
 
             # Add separator
-            message += "\n" + "═" * 25 + "\n"
-            message += "<b>📋 ALL VALUE BETS</b>\n\n"
+            message += "\n" + "─" * 25 + "\n"
 
             for i, bet in enumerate(value_bets, 1):
                 kickoff_str = bet.kickoff.strftime("%H:%M")
@@ -144,6 +145,21 @@ class TelegramService:
                     message += f"   <i>{summary}</i>\n"
 
                 message += "\n"
+        else:
+            message += "\n<b>⚽ FOOTBALL</b>\nNo football value bets found.\n"
+
+        # Tennis section
+        if tennis_value_bets:
+            message += "\n" + "═" * 25 + "\n"
+            message += "<b>🎾 TENNIS</b>\n\n"
+
+            for i, tennis_bet in enumerate(tennis_value_bets, 1):
+                # Determine bet code
+                bet_code = "1" if tennis_bet.best_bet == "Player 1" else "2"
+
+                message += f"<b>{i}.</b> {tennis_bet.player1} vs {tennis_bet.player2}\n"
+                message += f"   {bet_code} @ {tennis_bet.odds:.2f} | Edge: {tennis_bet.edge_percent:.0f}%\n"
+                message += f"   <i>{tennis_bet.tournament}</i>\n\n"
 
         # Add yesterday's summary if available
         if yesterday_summary:

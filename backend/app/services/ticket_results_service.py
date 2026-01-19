@@ -22,7 +22,8 @@ def _load_results() -> list[dict[str, Any]]:
         return []
     try:
         with open(RESULTS_FILE) as f:
-            return json.load(f)
+            data: list[dict[str, Any]] = json.load(f)
+            return data
     except (json.JSONDecodeError, OSError) as e:
         logger.warning(f"Failed to load ticket results: {e}")
         return []
