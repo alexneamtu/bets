@@ -1,7 +1,7 @@
 from typing import List, Optional, Union
 
-from pydantic import field_validator, ConfigDict
-from pydantic_settings import BaseSettings
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     playwright_viewport_width: int = 1920
     playwright_viewport_height: int = 1080
 
-    model_config = ConfigDict(
+    model_config = SettingsConfigDict(
         env_file=".env",
         case_sensitive=False,
     )
