@@ -68,15 +68,14 @@ def _generate_ticket_recommendation(value_bets: list[ValueBet]) -> str:
         system_stake_per_combo = 5
         total_system_stake = system_stake_per_combo * num_combos
 
-        # Calculate combined odds for all 5 (as accumulator)
-        alt_combined_odds = 1.0
-        for bet in top5:
-            alt_combined_odds *= bet.odds
+        # Calculate estimated average odds for 2-fold combos
+        # (avg_odds)² approximates the average combined odds for any 2-pick combo
+        avg_odds = sum(bet.odds for bet in top5) / len(top5)
+        estimated_combo_odds = avg_odds * avg_odds
 
-        # Calculate max potential win (if all 5 hit, all 10 combos pay)
-        # Each combo pays: stake_per_combo × product of 2 odds
-        # Simplified: show total stake × combined odds for reference
-        alt_potential_win = total_system_stake * alt_combined_odds
+        # Estimated potential win if one 2-fold combo hits
+        # Each winning combo pays: stake_per_combo × (odds1 × odds2)
+        alt_potential_win = system_stake_per_combo * estimated_combo_odds * num_combos
 
         ticket += "\n<b>📊 ALTERNATIVE: 2/5 System</b>\n"
         ticket += "<i>Win if ANY 2 of top 5 picks hit</i>\n"
@@ -93,7 +92,7 @@ def _generate_ticket_recommendation(value_bets: list[ValueBet]) -> str:
             ticket += f"  ➤ <b>{bet_code}</b> @ {bet.odds:.2f} (edge: {bet.edge_percent:.0f}%)\n"
 
         ticket += "─" * 25 + "\n"
-        ticket += f"<b>Combined odds:</b> {alt_combined_odds:.2f}\n"
+        ticket += f"<b>Avg combo odds:</b> {estimated_combo_odds:.2f}\n"
         ticket += (
             f"<b>Stake:</b> {total_system_stake} RON → <b>Win: {alt_potential_win:.0f} RON</b>\n"
         )
