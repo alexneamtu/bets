@@ -500,7 +500,8 @@ async def fetch_match_research(
     """
     Fetch research data for a match.
 
-    Currently returns mock data. Interface ready for real search API integration.
+    Uses Google Custom Search + Claude LLM for intelligent data extraction.
+    Falls back to mock data if APIs are disabled or fail.
 
     Args:
         match_id: Match identifier
@@ -529,14 +530,30 @@ async def fetch_match_research(
 
     logger.info(f"Fetching research for {home_team} vs {away_team}")
 
-    # TODO: Replace with real search API calls
-    # news_query = f"{home_team} vs {away_team} injuries lineup team news"
-    # tips_query = f"{home_team} vs {away_team} betting tips predictions"
+    # Use real search if enabled
+    if settings.google_search_enabled and settings.google_search_api_key:
+        news_items, llm_key_factors = await _search_news(home_team, away_team)
+        tipster_predictions = await _search_tips(home_team, away_team)
 
-    news_items = _generate_mock_news(home_team, away_team)
-    tipster_predictions = _generate_mock_tips(home_team, away_team)
+        # Use LLM-extracted key factors if available, otherwise generate from news
+        if llm_key_factors:
+            key_factors = llm_key_factors
+        else:
+            key_factors = _generate_key_factors(home_team, away_team, news_items)
+
+        # Fall back to mock if both searches returned empty
+        if not news_items and not tipster_predictions:
+            logger.info("No search results, using mock data")
+            news_items = _generate_mock_news(home_team, away_team)
+            tipster_predictions = _generate_mock_tips(home_team, away_team)
+            key_factors = _generate_key_factors(home_team, away_team, news_items)
+    else:
+        # Use mock data when search is disabled
+        news_items = _generate_mock_news(home_team, away_team)
+        tipster_predictions = _generate_mock_tips(home_team, away_team)
+        key_factors = _generate_key_factors(home_team, away_team, news_items)
+
     consensus = calculate_consensus(tipster_predictions)
-    key_factors = _generate_key_factors(home_team, away_team, news_items)
 
     research = MatchResearch(
         match_id=match_id,
