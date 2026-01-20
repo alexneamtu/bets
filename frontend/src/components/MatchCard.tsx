@@ -142,19 +142,21 @@ function MatchCard({ match }: MatchCardProps) {
             <div className="col-md-4" aria-label="Match odds">
               <div className="d-flex justify-content-around align-items-center">
                 <div className="text-center">
-                  <small className="text-muted d-block">Home Win</small>
+                  <small className="text-muted d-block">{match.sport === "tennis" ? "Player 1" : "Home Win"}</small>
                   <strong aria-label={`Home win odds: ${match.odds["1"]}`}>
                     {match.odds["1"].toFixed(2)}
                   </strong>
                 </div>
+                {match.sport !== "tennis" && (
+                  <div className="text-center">
+                    <small className="text-muted d-block">Draw</small>
+                    <strong aria-label={`Draw odds: ${match.odds.X}`}>
+                      {match.odds.X.toFixed(2)}
+                    </strong>
+                  </div>
+                )}
                 <div className="text-center">
-                  <small className="text-muted d-block">Draw</small>
-                  <strong aria-label={`Draw odds: ${match.odds.X}`}>
-                    {match.odds.X.toFixed(2)}
-                  </strong>
-                </div>
-                <div className="text-center">
-                  <small className="text-muted d-block">Away Win</small>
+                  <small className="text-muted d-block">{match.sport === "tennis" ? "Player 2" : "Away Win"}</small>
                   <strong aria-label={`Away win odds: ${match.odds["2"]}`}>
                     {match.odds["2"].toFixed(2)}
                   </strong>
@@ -224,16 +226,13 @@ function MatchCard({ match }: MatchCardProps) {
                   </p>
                   <small className="text-muted">
                     Probabilities:{" "}
-                    {(analysis.prediction.probabilities.home_win * 100).toFixed(
-                      1,
+                    {(analysis.prediction.probabilities.home_win * 100).toFixed(1)}%{" "}
+                    {match.sport === "tennis" ? "P1" : "Home"}
+                    {match.sport !== "tennis" && (
+                      <> / {(analysis.prediction.probabilities.draw * 100).toFixed(1)}% Draw</>
                     )}
-                    % Home /{" "}
-                    {(analysis.prediction.probabilities.draw * 100).toFixed(1)}%
-                    Draw /{" "}
-                    {(analysis.prediction.probabilities.away_win * 100).toFixed(
-                      1,
-                    )}
-                    % Away
+                    {" "}/ {(analysis.prediction.probabilities.away_win * 100).toFixed(1)}%{" "}
+                    {match.sport === "tennis" ? "P2" : "Away"}
                   </small>
                 </div>
 

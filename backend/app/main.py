@@ -2,7 +2,7 @@ import time
 import traceback
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from typing import Any, AsyncIterator, Dict, cast
+from typing import Any, AsyncIterator, Dict, Optional, cast
 
 import sentry_sdk
 from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Response
@@ -779,6 +779,51 @@ async def trigger_results_checker_job(
         # Run synchronously (blocks until done)
         await run_results_checker_job()
         return {"status": "completed"}
+
+
+@app.get("/api/recommendations", tags=["Recommendations"])
+@limiter.limit("30/minute")
+async def get_recommendations(
+    request: Request,
+    _user: Dict[str, Any] = Depends(get_current_user),
+    status: Optional[str] = Query(
+        None, description="Filter: pending, finished, upcoming, or null for all"
+    ),
+    limit: int = Query(50, description="Maximum results to return"),
+) -> Dict[str, Any]:
+    """Get betting recommendations with optional status filter."""
+    from app.db.session import get_session
+    from app.repositories.recommendation_repository import (
+        get_recommendations as get_recs,
+        get_profit_summary,
+    )
+
+    async with get_session() as session:
+        recs = await get_recs(session, status_filter=status, limit=limit)
+        summary = await get_profit_summary(session)
+
+        return {
+            "recommendations": [
+                {
+                    "id": r.id,
+                    "date": r.date.isoformat() if r.date else None,
+                    "home_team": r.home_team,
+                    "away_team": r.away_team,
+                    "league": r.league,
+                    "kickoff": r.kickoff.isoformat() if r.kickoff else None,
+                    "best_bet": r.best_bet,
+                    "odds": float(r.odds) if r.odds else None,
+                    "edge_percent": float(r.edge_percent) if r.edge_percent else None,
+                    "stake_ron": float(r.stake_ron) if r.stake_ron else None,
+                    "home_score": r.home_score,
+                    "away_score": r.away_score,
+                    "outcome": r.outcome,
+                    "profit_ron": float(r.profit_ron) if r.profit_ron else None,
+                }
+                for r in recs
+            ],
+            "summary": summary,
+        }
 
 
 @app.get("/api/tickets/results", tags=["Tickets"])

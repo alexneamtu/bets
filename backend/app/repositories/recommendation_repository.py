@@ -93,6 +93,40 @@ async def update_recommendation_result(
         await session.commit()
 
 
+async def get_recommendations(
+    session: AsyncSession,
+    status_filter: Optional[str] = None,
+    limit: int = 50,
+) -> list[Recommendation]:
+    """Get recommendations with optional status filter.
+
+    Args:
+        session: Database session
+        status_filter: Filter by status - "pending" (no result yet, kickoff passed),
+                      "finished" (has result), "upcoming" (kickoff not passed), or None for all
+        limit: Maximum number of results
+    """
+    now = datetime.utcnow()
+    stmt = select(Recommendation)
+
+    if status_filter == "pending":
+        # Kickoff passed but no result yet
+        stmt = stmt.where(
+            Recommendation.outcome.is_(None),
+            Recommendation.kickoff < now,
+        )
+    elif status_filter == "finished":
+        # Has a result (won, lost, or void)
+        stmt = stmt.where(Recommendation.outcome.isnot(None))
+    elif status_filter == "upcoming":
+        # Kickoff hasn't happened yet
+        stmt = stmt.where(Recommendation.kickoff >= now)
+
+    stmt = stmt.order_by(Recommendation.kickoff.desc()).limit(limit)
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+
 async def get_profit_summary(
     session: AsyncSession,
     start_date: Optional[date] = None,
