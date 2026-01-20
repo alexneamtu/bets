@@ -5,6 +5,8 @@ services:
       - POSTGRES_USER=${DB_USER:-bets_user}
       - POSTGRES_PASSWORD=${DB_PASSWORD:-bets_pass}
       - POSTGRES_DB=${DB_NAME:-bets_db}
+    ports:
+      - "5432:5432"  # Expose for local development
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
