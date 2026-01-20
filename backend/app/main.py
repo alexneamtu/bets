@@ -732,9 +732,9 @@ async def get_value_bets(
         # Sort by edge percentage descending
         response_bets.sort(key=lambda x: x.edge_percent, reverse=True)
 
-        # Only generate ticket recommendations for football bets
-        football_bets_only = [b for b in response_bets if b.sport == "football"]
-        main_ticket, alt_ticket = _generate_ticket_recommendations(football_bets_only)
+        # Generate ticket recommendations from ALL bets (football + tennis)
+        # This matches what Telegram sends - both sports combined
+        main_ticket, alt_ticket = _generate_ticket_recommendations(response_bets)
 
         total_analyzed = len(matches_data) + (len(tennis_cached) if tennis_cached else 0)
 
