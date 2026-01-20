@@ -163,3 +163,51 @@ export interface TicketResultsResponse {
   results: TicketResult[];
   stats: TicketStats;
 }
+
+// Daily Pick types
+export interface DailyPickSelection {
+  home_team: string;
+  away_team: string;
+  bet_code: string; // "1", "X", or "2"
+  odds: number;
+  edge_percent: number;
+  match_id?: number;
+}
+
+export interface DailyPickTicket {
+  selections: DailyPickSelection[];
+  combined_odds: number;
+  stake: number;
+  potential_win: number;
+  confidence?: number;
+  result: "pending" | "won" | "lost";
+  pnl?: number;
+}
+
+export interface DailyPickResponse {
+  date: string;
+  best_bet: DailyPickTicket;
+  alternative: DailyPickTicket;
+}
+
+export interface RecentPicksResponse {
+  picks: DailyPickResponse[];
+  this_week_pnl: number;
+  days_profitable: number;
+  total_days: number;
+}
+
+export interface TrackRecordStats {
+  total_picks: number;
+  wins: number;
+  win_rate: number;
+  total_pnl: number;
+  total_staked: number;
+  roi: number;
+}
+
+export interface TrackRecordResponse {
+  best_bet: TrackRecordStats;
+  alternative: TrackRecordStats;
+  daily_history: DailyPickResponse[];
+}
