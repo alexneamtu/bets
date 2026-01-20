@@ -102,25 +102,32 @@ async def get_recommendations(
 
     Args:
         session: Database session
-        status_filter: Filter by status - "pending" (no result yet, kickoff passed),
-                      "finished" (has result), "upcoming" (kickoff not passed), or None for all
+        status_filter: Filter by status:
+            - "upcoming": kickoff not yet passed
+            - "completed": kickoff has passed (any result status)
+            - "pending": kickoff passed but no result yet
+            - "settled": has result (won/lost/void)
+            - None: all recommendations
         limit: Maximum number of results
     """
     now = datetime.utcnow()
     stmt = select(Recommendation)
 
-    if status_filter == "pending":
+    if status_filter == "upcoming":
+        # Kickoff hasn't happened yet
+        stmt = stmt.where(Recommendation.kickoff >= now)
+    elif status_filter == "completed":
+        # Kickoff has passed (regardless of result status)
+        stmt = stmt.where(Recommendation.kickoff < now)
+    elif status_filter == "pending":
         # Kickoff passed but no result yet
         stmt = stmt.where(
             Recommendation.outcome.is_(None),
             Recommendation.kickoff < now,
         )
-    elif status_filter == "finished":
+    elif status_filter == "settled":
         # Has a result (won, lost, or void)
         stmt = stmt.where(Recommendation.outcome.isnot(None))
-    elif status_filter == "upcoming":
-        # Kickoff hasn't happened yet
-        stmt = stmt.where(Recommendation.kickoff >= now)
 
     stmt = stmt.order_by(Recommendation.kickoff.desc()).limit(limit)
     result = await session.execute(stmt)

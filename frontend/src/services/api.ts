@@ -114,7 +114,7 @@ export interface RecommendationsResponse {
 }
 
 export const fetchRecommendations = async (
-  status?: "pending" | "finished" | "upcoming"
+  status?: "upcoming" | "completed" | "pending" | "settled"
 ): Promise<RecommendationsResponse> => {
   const params = status ? `?status=${status}` : "";
   const response = await api.get<RecommendationsResponse>(`/recommendations${params}`);

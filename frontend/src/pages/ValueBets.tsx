@@ -7,7 +7,7 @@ import MatchCard from "../components/MatchCard";
 import type { ValueBet, Match, TicketRecommendation, TicketResult, TicketStats } from "../types";
 
 type TabType = "value" | "all" | "bets" | "history";
-type BetsFilter = "all" | "pending" | "finished" | "upcoming";
+type BetsFilter = "all" | "upcoming" | "completed" | "pending" | "settled";
 
 // Ticket recommendation component with configurable stake
 function TicketCard({
@@ -203,7 +203,7 @@ function ValueBets() {
         fetchValueBets(sportFilter),
         fetchMatches(sportFilter),
         fetchTicketResults().catch(() => ({ results: [], stats: null })),
-        fetchRecommendations(filterParam as "pending" | "finished" | "upcoming" | undefined).catch(() => ({ recommendations: [], summary: null })),
+        fetchRecommendations(filterParam as "upcoming" | "completed" | "pending" | "settled" | undefined).catch(() => ({ recommendations: [], summary: null })),
       ]);
       setValueBets(valueResponse.value_bets);
       setAllMatches(matchesResponse);
@@ -548,7 +548,7 @@ function ValueBets() {
         <div>
           {/* Filter buttons */}
           <div className="btn-group mb-3" role="group">
-            {(["all", "pending", "finished", "upcoming"] as BetsFilter[]).map((filter) => (
+            {(["all", "upcoming", "completed", "pending", "settled"] as BetsFilter[]).map((filter) => (
               <button
                 key={filter}
                 type="button"
