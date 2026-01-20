@@ -1,19 +1,28 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import MatchCard from "../components/MatchCard";
 import MatchCardSkeleton from "../components/MatchCardSkeleton";
 import { fetchMatches } from "../services/api";
 import type { Match } from "../types";
 
+type SportFilter = "all" | "football" | "tennis";
+
+const SPORT_ICONS: Record<SportFilter, string> = {
+  all: "🏆",
+  football: "⚽",
+  tennis: "🎾",
+};
+
 function Dashboard() {
   const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sportFilter, setSportFilter] = useState<SportFilter>("all");
 
-  const loadMatches = async () => {
+  const loadMatches = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchMatches();
+      const data = await fetchMatches(sportFilter);
       setMatches(data);
     } catch (err) {
       setError(
@@ -23,11 +32,11 @@ function Dashboard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [sportFilter]);
 
   useEffect(() => {
     loadMatches();
-  }, []);
+  }, [loadMatches]);
 
   return (
     <div className="container py-4">
@@ -37,23 +46,35 @@ function Dashboard() {
           Statistical predictions with Expected Value analysis for football and
           tennis matches worldwide
         </p>
-        <button
-          className="btn btn-outline-primary"
-          onClick={loadMatches}
-          disabled={loading}
-        >
-          {loading ? (
-            <>
-              <span className="spinner-border spinner-border-sm me-2" />
-              Loading...
-            </>
-          ) : (
-            <>
-              <i className="bi bi-arrow-clockwise me-2"></i>
-              Refresh Matches
-            </>
-          )}
-        </button>
+        <div className="d-flex gap-3 align-items-center flex-wrap">
+          {/* Sport Filter */}
+          <div className="btn-group" role="group" aria-label="Sport filter">
+            {(["all", "football", "tennis"] as SportFilter[]).map((sport) => (
+              <button
+                key={sport}
+                type="button"
+                className={`btn ${sportFilter === sport ? "btn-primary" : "btn-outline-primary"}`}
+                onClick={() => setSportFilter(sport)}
+              >
+                {SPORT_ICONS[sport]} {sport.charAt(0).toUpperCase() + sport.slice(1)}
+              </button>
+            ))}
+          </div>
+          <button
+            className="btn btn-outline-secondary"
+            onClick={loadMatches}
+            disabled={loading}
+          >
+            {loading ? (
+              <>
+                <span className="spinner-border spinner-border-sm me-2" />
+                Loading...
+              </>
+            ) : (
+              "Refresh"
+            )}
+          </button>
+        </div>
       </header>
 
       {error && (
