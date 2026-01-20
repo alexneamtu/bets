@@ -44,10 +44,17 @@ export interface Recommendation {
   kelly_fraction: number;
 }
 
+export interface MatchResult {
+  home_score: number;
+  away_score: number;
+  status: string;
+}
+
 export interface AnalysisResult {
   match_id: number;
   prediction: Prediction;
   recommendation: Recommendation;
+  result?: MatchResult;
 }
 
 // API response types
