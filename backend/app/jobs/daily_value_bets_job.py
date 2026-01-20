@@ -164,17 +164,13 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
             except Exception as e:
                 logger.warning(f"Failed to save daily picks to database: {e}")
 
-        # 4.5. Get yesterday's summary
-        yesterday_summary = None
-
-        # 5. Send Telegram notification (95-100%)
+        # 5. Send Telegram notification with daily picks (95-100%)
         update_progress(95, "Sending Telegram notification...")
         telegram = get_telegram_service()
-        await telegram.send_daily_value_bets(
-            value_bets=value_bets,
+        await telegram.send_daily_picks(
             target_date=date.today(),
-            yesterday_summary=yesterday_summary,
-            tennis_value_bets=tennis_value_bets,
+            best_bet=best_bet,
+            alternative=alternative,
         )
 
         logger.info("Daily value bets job completed successfully")
