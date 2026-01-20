@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback } from "react";
-import { fetchValueBets, fetchMatches, fetchTicketResults } from "../services/api";
+import { useEffect, useState, useCallback, useRef } from "react";
+import { fetchValueBets, fetchMatches, fetchTicketResults, triggerResultsChecker, getJobStatus } from "../services/api";
 import { useScraper } from "../contexts/ScraperContext";
 import ValueBetCard from "../components/ValueBetCard";
 import MatchCard from "../components/MatchCard";
@@ -178,6 +178,15 @@ function ValueBets() {
   const [ticketStats, setTicketStats] = useState<TicketStats | null>(null);
   const [showSettings, setShowSettings] = useState(false);
 
+  // Results checker state
+  const [checkerState, setCheckerState] = useState({
+    isRunning: false,
+    progress: 0,
+    message: "",
+    jobId: null as string | null,
+  });
+  const checkerPollInterval = useRef<number | null>(null);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -209,6 +218,84 @@ function ValueBets() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // Results checker polling
+  useEffect(() => {
+    if (checkerState.jobId && checkerState.isRunning) {
+      checkerPollInterval.current = window.setInterval(async () => {
+        try {
+          const status = await getJobStatus(checkerState.jobId!);
+          setCheckerState((prev) => ({
+            ...prev,
+            progress: status.progress,
+            message: status.message,
+          }));
+
+          if (status.status === "completed" || status.status === "failed") {
+            if (checkerPollInterval.current) {
+              clearInterval(checkerPollInterval.current);
+            }
+            setCheckerState({
+              isRunning: false,
+              progress: 0,
+              message: "",
+              jobId: null,
+            });
+            // Reload data after checker completes
+            if (status.status === "completed") {
+              loadData();
+            }
+          }
+        } catch (err) {
+          console.error("Failed to poll checker status:", err);
+        }
+      }, 1000);
+    }
+
+    return () => {
+      if (checkerPollInterval.current) {
+        clearInterval(checkerPollInterval.current);
+      }
+    };
+  }, [checkerState.jobId, checkerState.isRunning, loadData]);
+
+  const startChecker = useCallback(async () => {
+    if (checkerState.isRunning) return;
+
+    setCheckerState({
+      isRunning: true,
+      progress: 0,
+      message: "Starting...",
+      jobId: null,
+    });
+
+    try {
+      const response = await triggerResultsChecker();
+      if (response.job_id) {
+        setCheckerState((prev) => ({
+          ...prev,
+          jobId: response.job_id!,
+        }));
+      } else {
+        setCheckerState({
+          isRunning: false,
+          progress: 0,
+          message: "",
+          jobId: null,
+        });
+        loadData();
+      }
+    } catch (err) {
+      setCheckerState({
+        isRunning: false,
+        progress: 0,
+        message: "",
+        jobId: null,
+      });
+      setError("Failed to start results checker.");
+      console.error(err);
+    }
+  }, [checkerState.isRunning, loadData]);
 
   // Show scraper errors
   useEffect(() => {
@@ -288,6 +375,21 @@ function ValueBets() {
                 "Run Scraper"
               )}
             </button>
+            <button
+              className="btn btn-outline-success"
+              onClick={startChecker}
+              disabled={checkerState.isRunning}
+              title="Check results for pending bets"
+            >
+              {checkerState.isRunning ? (
+                <>
+                  <span className="spinner-border spinner-border-sm me-2" role="status" />
+                  {checkerState.progress}%
+                </>
+              ) : (
+                "Check Results"
+              )}
+            </button>
           </div>
           {scraperState.isRunning && (
             <div className="mt-2" style={{ width: "200px" }}>
@@ -302,6 +404,21 @@ function ValueBets() {
                 />
               </div>
               <small className="text-muted">{scraperState.message}</small>
+            </div>
+          )}
+          {checkerState.isRunning && (
+            <div className="mt-2" style={{ width: "200px" }}>
+              <div className="progress" style={{ height: "8px" }}>
+                <div
+                  className="progress-bar progress-bar-striped progress-bar-animated bg-success"
+                  role="progressbar"
+                  style={{ width: `${checkerState.progress}%` }}
+                  aria-valuenow={checkerState.progress}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                />
+              </div>
+              <small className="text-muted">{checkerState.message}</small>
             </div>
           )}
         </div>

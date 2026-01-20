@@ -99,6 +99,11 @@ export const triggerScraper = async (): Promise<{ status: string; job_id?: strin
   return response.data;
 };
 
+export const triggerResultsChecker = async (): Promise<{ status: string; job_id?: string }> => {
+  const response = await api.post<{ status: string; job_id?: string }>("/jobs/results-checker/trigger?async_mode=true");
+  return response.data;
+};
+
 export const getJobStatus = async (jobId: string): Promise<JobStatusResponse> => {
   const response = await api.get<JobStatusResponse>(`/jobs/${jobId}/status`);
   return response.data;
