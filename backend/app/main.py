@@ -793,10 +793,8 @@ async def get_recommendations(
 ) -> Dict[str, Any]:
     """Get betting recommendations with optional status filter."""
     from app.db.session import get_session
-    from app.repositories.recommendation_repository import (
-        get_recommendations as get_recs,
-        get_profit_summary,
-    )
+    from app.repositories.recommendation_repository import get_profit_summary
+    from app.repositories.recommendation_repository import get_recommendations as get_recs
 
     async with get_session() as session:
         recs = await get_recs(session, status_filter=status, limit=limit)
