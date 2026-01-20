@@ -1,5 +1,6 @@
 """Job to check match results and update recommendations."""
 
+import asyncio
 import logging
 from datetime import date, timedelta
 from typing import Any, Optional
@@ -7,6 +8,12 @@ from typing import Any, Optional
 import httpx
 
 from app.config import settings
+from app.db.session import get_session
+from app.repositories.recommendation_repository import (
+    get_pending_results,
+    get_profit_summary,
+    update_recommendation_result,
+)
 from app.services.scheduler_service import get_scheduler
 from app.services.telegram_service import get_telegram_service
 
@@ -84,27 +91,102 @@ def determine_outcome(
     return "void"
 
 
+def calculate_profit(outcome: str, stake_ron: float, odds: float) -> float:
+    """Calculate profit based on outcome."""
+    if outcome == "won":
+        return stake_ron * odds - stake_ron
+    elif outcome == "lost":
+        return -stake_ron
+    return 0.0  # void
+
+
 async def run_results_checker_job() -> None:
     """Run the results checker job."""
     logger.info("Starting results checker job")
 
     try:
-        # TODO: Get pending recommendations from database
-        # pending_recs = await get_pending_results(session)
+        async with get_session() as session:
+            # Get pending recommendations
+            pending_recs = await get_pending_results(session)
 
-        # Placeholder for now
-        results: list[dict[str, Any]] = []
-        monthly_profit = 0.0
+            if not pending_recs:
+                logger.info("No pending recommendations to check")
+                return
 
-        # Send results summary
-        if results:
-            telegram = get_telegram_service()
-            yesterday = date.today() - timedelta(days=1)
-            await telegram.send_results_summary(
-                results=results,
-                target_date=yesterday,
-                monthly_profit=monthly_profit,
-            )
+            logger.info(f"Found {len(pending_recs)} pending recommendations")
+
+            results: list[dict[str, Any]] = []
+
+            # Process each recommendation
+            for rec in pending_recs:
+                # Fetch match result from API
+                match_result = await fetch_match_result(
+                    rec.home_team,
+                    rec.away_team,
+                    rec.date,
+                )
+
+                # Add delay to avoid API rate limiting
+                await asyncio.sleep(1)
+
+                # Determine outcome
+                if match_result and match_result.get("status") == "FINISHED":
+                    home_score = match_result.get("home_score")
+                    away_score = match_result.get("away_score")
+                    outcome = determine_outcome(rec.best_bet, home_score, away_score)
+                else:
+                    home_score = None
+                    away_score = None
+                    outcome = "void"
+
+                # Calculate profit
+                profit = calculate_profit(outcome, float(rec.stake_ron), float(rec.odds))
+
+                # Update recommendation in database
+                await update_recommendation_result(
+                    session=session,
+                    recommendation_id=rec.id,
+                    home_score=home_score,
+                    away_score=away_score,
+                    outcome=outcome,
+                    profit_ron=profit,
+                )
+
+                logger.info(
+                    f"Updated {rec.home_team} vs {rec.away_team}: "
+                    f"{home_score}-{away_score}, outcome={outcome}, profit={profit:.2f}"
+                )
+
+                # Collect result for Telegram
+                results.append(
+                    {
+                        "outcome": outcome,
+                        "home_team": rec.home_team,
+                        "away_team": rec.away_team,
+                        "home_score": home_score,
+                        "away_score": away_score,
+                        "best_bet": rec.best_bet,
+                        "odds": float(rec.odds),
+                        "profit_ron": profit,
+                        "edge_percent": float(rec.edge_percent),
+                    }
+                )
+
+            # Get monthly profit summary
+            today = date.today()
+            first_of_month = today.replace(day=1)
+            summary = await get_profit_summary(session, first_of_month, today)
+            monthly_profit = summary.get("total_profit", 0.0)
+
+            # Send Telegram summary
+            if results:
+                telegram = get_telegram_service()
+                yesterday = date.today() - timedelta(days=1)
+                await telegram.send_results_summary(
+                    results=results,
+                    target_date=yesterday,
+                    monthly_profit=monthly_profit,
+                )
 
         logger.info("Results checker job completed")
 
