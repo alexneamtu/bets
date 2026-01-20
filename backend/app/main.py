@@ -755,12 +755,30 @@ async def get_job_status(
 @app.post("/api/jobs/results-checker/trigger", tags=["Jobs"])
 async def trigger_results_checker_job(
     _user: Dict[str, Any] = Depends(get_current_user),
-) -> Dict[str, str]:
-    """Manually trigger the results checker job."""
-    from app.jobs.results_checker_job import run_results_checker_job
+    async_mode: bool = Query(True, description="Run job asynchronously and return job ID"),
+) -> Dict[str, Any]:
+    """Manually trigger the results checker job.
 
-    await run_results_checker_job()
-    return {"status": "completed"}
+    If async_mode=True (default), returns immediately with a job_id that can be polled.
+    If async_mode=False, blocks until completion.
+    """
+    from app.jobs.results_checker_job import (
+        run_results_checker_job,
+        run_results_checker_job_with_progress,
+    )
+    from app.services.job_status_service import start_job
+
+    if async_mode:
+        # Start job in background and return job ID
+        async def job_wrapper(job_id: str) -> Dict[str, Any]:
+            return await run_results_checker_job_with_progress(job_id)
+
+        job = start_job(job_wrapper)
+        return {"status": "started", "job_id": job.job_id}
+    else:
+        # Run synchronously (blocks until done)
+        await run_results_checker_job()
+        return {"status": "completed"}
 
 
 @app.get("/api/tickets/results", tags=["Tickets"])
