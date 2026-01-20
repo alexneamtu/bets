@@ -5,6 +5,7 @@ import { fetchMatches } from "../services/api";
 import type { Match } from "../types";
 
 type SportFilter = "all" | "football" | "tennis";
+type StatusFilter = "all" | "upcoming" | "completed";
 
 const SPORT_ICONS: Record<SportFilter, string> = {
   all: "🏆",
@@ -12,17 +13,24 @@ const SPORT_ICONS: Record<SportFilter, string> = {
   tennis: "🎾",
 };
 
+const STATUS_LABELS: Record<StatusFilter, string> = {
+  all: "All",
+  upcoming: "Upcoming",
+  completed: "Completed",
+};
+
 function Dashboard() {
   const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sportFilter, setSportFilter] = useState<SportFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
   const loadMatches = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchMatches(sportFilter);
+      const data = await fetchMatches(sportFilter, statusFilter);
       setMatches(data);
     } catch (err) {
       setError(
@@ -32,7 +40,7 @@ function Dashboard() {
     } finally {
       setLoading(false);
     }
-  }, [sportFilter]);
+  }, [sportFilter, statusFilter]);
 
   useEffect(() => {
     loadMatches();
@@ -57,6 +65,19 @@ function Dashboard() {
                 onClick={() => setSportFilter(sport)}
               >
                 {SPORT_ICONS[sport]} {sport.charAt(0).toUpperCase() + sport.slice(1)}
+              </button>
+            ))}
+          </div>
+          {/* Status Filter */}
+          <div className="btn-group" role="group" aria-label="Status filter">
+            {(["all", "upcoming", "completed"] as StatusFilter[]).map((status) => (
+              <button
+                key={status}
+                type="button"
+                className={`btn ${statusFilter === status ? "btn-secondary" : "btn-outline-secondary"}`}
+                onClick={() => setStatusFilter(status)}
+              >
+                {STATUS_LABELS[status]}
               </button>
             ))}
           </div>
