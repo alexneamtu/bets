@@ -1,11 +1,13 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { fetchValueBets, fetchMatches, fetchTicketResults, triggerResultsChecker, getJobStatus } from "../services/api";
+import { fetchValueBets, fetchMatches, fetchTicketResults, fetchRecommendations, triggerResultsChecker, getJobStatus } from "../services/api";
+import type { RecommendationResult, RecommendationsResponse } from "../services/api";
 import { useScraper } from "../contexts/ScraperContext";
 import ValueBetCard from "../components/ValueBetCard";
 import MatchCard from "../components/MatchCard";
 import type { ValueBet, Match, TicketRecommendation, TicketResult, TicketStats } from "../types";
 
-type TabType = "value" | "all" | "history";
+type TabType = "value" | "all" | "bets" | "history";
+type BetsFilter = "all" | "pending" | "finished" | "upcoming";
 
 // Ticket recommendation component with configurable stake
 function TicketCard({
@@ -178,6 +180,11 @@ function ValueBets() {
   const [ticketStats, setTicketStats] = useState<TicketStats | null>(null);
   const [showSettings, setShowSettings] = useState(false);
 
+  // Bets/recommendations state
+  const [bets, setBets] = useState<RecommendationResult[]>([]);
+  const [betsSummary, setBetsSummary] = useState<RecommendationsResponse["summary"] | null>(null);
+  const [betsFilter, setBetsFilter] = useState<BetsFilter>("all");
+
   // Results checker state
   const [checkerState, setCheckerState] = useState({
     isRunning: false,
@@ -191,10 +198,12 @@ function ValueBets() {
     setLoading(true);
     setError(null);
     try {
-      const [valueResponse, matchesResponse, resultsResponse] = await Promise.all([
+      const filterParam = betsFilter === "all" ? undefined : betsFilter;
+      const [valueResponse, matchesResponse, resultsResponse, betsResponse] = await Promise.all([
         fetchValueBets(sportFilter),
         fetchMatches(sportFilter),
         fetchTicketResults().catch(() => ({ results: [], stats: null })),
+        fetchRecommendations(filterParam as "pending" | "finished" | "upcoming" | undefined).catch(() => ({ recommendations: [], summary: null })),
       ]);
       setValueBets(valueResponse.value_bets);
       setAllMatches(matchesResponse);
@@ -207,13 +216,15 @@ function ValueBets() {
       setAlternativeTicket(valueResponse.alternative_ticket || null);
       setTicketResults(resultsResponse.results || []);
       setTicketStats(resultsResponse.stats || null);
+      setBets(betsResponse.recommendations || []);
+      setBetsSummary(betsResponse.summary || null);
     } catch (err) {
       setError("Failed to load data. Make sure the backend server is running.");
       console.error(err);
     } finally {
       setLoading(false);
     }
-  }, [sportFilter]);
+  }, [sportFilter, betsFilter]);
 
   useEffect(() => {
     loadData();
@@ -452,6 +463,14 @@ function ValueBets() {
         </li>
         <li className="nav-item">
           <button
+            className={`nav-link ${activeTab === "bets" ? "active" : ""}`}
+            onClick={() => setActiveTab("bets")}
+          >
+            My Bets ({bets.length})
+          </button>
+        </li>
+        <li className="nav-item">
+          <button
             className={`nav-link ${activeTab === "history" ? "active" : ""}`}
             onClick={() => setActiveTab("history")}
           >
@@ -524,6 +543,133 @@ function ValueBets() {
           {allMatches.map((match) => (
             <MatchCard key={match.id} match={match} />
           ))}
+        </div>
+      ) : activeTab === "bets" ? (
+        <div>
+          {/* Filter buttons */}
+          <div className="btn-group mb-3" role="group">
+            {(["all", "pending", "finished", "upcoming"] as BetsFilter[]).map((filter) => (
+              <button
+                key={filter}
+                type="button"
+                className={`btn ${betsFilter === filter ? "btn-primary" : "btn-outline-primary"}`}
+                onClick={() => setBetsFilter(filter)}
+              >
+                {filter.charAt(0).toUpperCase() + filter.slice(1)}
+              </button>
+            ))}
+          </div>
+
+          {/* Summary Stats */}
+          {betsSummary && (
+            <div className="row mb-4">
+              <div className="col-md-2">
+                <div className="card text-center">
+                  <div className="card-body py-2">
+                    <div className="h4 mb-0">{betsSummary.total}</div>
+                    <small className="text-muted">Total Bets</small>
+                  </div>
+                </div>
+              </div>
+              <div className="col-md-2">
+                <div className="card text-center">
+                  <div className="card-body py-2">
+                    <div className="h4 mb-0 text-success">{betsSummary.won}</div>
+                    <small className="text-muted">Won</small>
+                  </div>
+                </div>
+              </div>
+              <div className="col-md-2">
+                <div className="card text-center">
+                  <div className="card-body py-2">
+                    <div className="h4 mb-0 text-danger">{betsSummary.lost}</div>
+                    <small className="text-muted">Lost</small>
+                  </div>
+                </div>
+              </div>
+              <div className="col-md-2">
+                <div className="card text-center">
+                  <div className="card-body py-2">
+                    <div className="h4 mb-0">{(betsSummary.win_rate * 100).toFixed(0)}%</div>
+                    <small className="text-muted">Win Rate</small>
+                  </div>
+                </div>
+              </div>
+              <div className="col-md-4">
+                <div className="card text-center">
+                  <div className="card-body py-2">
+                    <div className={`h4 mb-0 ${betsSummary.total_profit_ron >= 0 ? "text-success" : "text-danger"}`}>
+                      {betsSummary.total_profit_ron >= 0 ? "+" : ""}{betsSummary.total_profit_ron.toFixed(2)} RON
+                    </div>
+                    <small className="text-muted">Total Profit</small>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Bets Table */}
+          {bets.length === 0 ? (
+            <div className="text-center text-muted py-5">
+              <h5>No bets found</h5>
+              <p>Bets will appear here once recommendations are saved</p>
+            </div>
+          ) : (
+            <div className="table-responsive">
+              <table className="table table-hover">
+                <thead>
+                  <tr>
+                    <th>Match</th>
+                    <th>Kickoff</th>
+                    <th>Bet</th>
+                    <th>Odds</th>
+                    <th>Edge</th>
+                    <th>Score</th>
+                    <th>Result</th>
+                    <th>Profit</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bets.map((bet) => (
+                    <tr key={bet.id} className={bet.outcome === "won" ? "table-success" : bet.outcome === "lost" ? "table-danger" : ""}>
+                      <td>
+                        <small>{bet.home_team} vs {bet.away_team}</small>
+                        <br />
+                        <span className="badge bg-secondary">{bet.league}</span>
+                      </td>
+                      <td>
+                        <small>{bet.kickoff ? new Date(bet.kickoff).toLocaleString() : "-"}</small>
+                      </td>
+                      <td>
+                        <span className="badge bg-primary">{bet.best_bet}</span>
+                      </td>
+                      <td>{bet.odds?.toFixed(2) ?? "-"}</td>
+                      <td>
+                        <span className="text-success">{bet.edge_percent?.toFixed(0) ?? "-"}%</span>
+                      </td>
+                      <td>
+                        {bet.home_score !== null && bet.away_score !== null
+                          ? `${bet.home_score} - ${bet.away_score}`
+                          : "-"}
+                      </td>
+                      <td>
+                        {bet.outcome ? (
+                          <span className={`badge ${bet.outcome === "won" ? "bg-success" : bet.outcome === "lost" ? "bg-danger" : "bg-secondary"}`}>
+                            {bet.outcome.toUpperCase()}
+                          </span>
+                        ) : (
+                          <span className="badge bg-warning">PENDING</span>
+                        )}
+                      </td>
+                      <td className={bet.profit_ron !== null ? (bet.profit_ron >= 0 ? "text-success" : "text-danger") : ""}>
+                        {bet.profit_ron !== null ? `${bet.profit_ron >= 0 ? "+" : ""}${bet.profit_ron.toFixed(2)} RON` : "-"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       ) : (
         <div>

@@ -85,6 +85,42 @@ export const fetchTicketResults = async (): Promise<TicketResultsResponse> => {
   return response.data;
 };
 
+export interface RecommendationResult {
+  id: number;
+  date: string | null;
+  home_team: string;
+  away_team: string;
+  league: string;
+  kickoff: string | null;
+  best_bet: string;
+  odds: number | null;
+  edge_percent: number | null;
+  stake_ron: number | null;
+  home_score: number | null;
+  away_score: number | null;
+  outcome: string | null;
+  profit_ron: number | null;
+}
+
+export interface RecommendationsResponse {
+  recommendations: RecommendationResult[];
+  summary: {
+    total_profit_ron: number;
+    won: number;
+    lost: number;
+    total: number;
+    win_rate: number;
+  };
+}
+
+export const fetchRecommendations = async (
+  status?: "pending" | "finished" | "upcoming"
+): Promise<RecommendationsResponse> => {
+  const params = status ? `?status=${status}` : "";
+  const response = await api.get<RecommendationsResponse>(`/recommendations${params}`);
+  return response.data;
+};
+
 export interface JobStatusResponse {
   job_id: string;
   status: "pending" | "running" | "completed" | "failed";
