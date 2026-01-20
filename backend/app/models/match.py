@@ -103,6 +103,14 @@ class MatchesResponse(BaseModel):
     matches: list[Match]
 
 
+class MatchResult(BaseModel):
+    """Match result for completed matches"""
+
+    home_score: int
+    away_score: int
+    status: str = "FINISHED"
+
+
 class AnalysisResponse(BaseModel):
     """Response containing match analysis"""
 
@@ -110,6 +118,7 @@ class AnalysisResponse(BaseModel):
     prediction: Prediction
     sentiment: Sentiment
     recommendation: Recommendation
+    result: Optional[MatchResult] = None
 
 
 class NewsItem(BaseModel):

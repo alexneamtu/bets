@@ -212,6 +212,13 @@ function MatchCard({ match }: MatchCardProps) {
               className="mt-3 pt-3 border-top"
               aria-label="Match analysis results"
             >
+              {/* Show result if available */}
+              {analysis.result && (
+                <div className="alert alert-info mb-3 py-2">
+                  <strong>Final Result: </strong>
+                  {match.home_team} {analysis.result.home_score} - {analysis.result.away_score} {match.away_team}
+                </div>
+              )}
               <div className="row">
                 <div className="col-md-6">
                   <h6 className="mb-2">

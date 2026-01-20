@@ -26,6 +26,7 @@ from app.auth import get_current_user
 from app.config import settings
 from app.db.session import get_session
 from app.jobs import schedule_daily_value_bets_job, schedule_results_checker_job
+from app.jobs.results_checker_job import fetch_match_result
 from app.logging_config import setup_logging
 from app.middleware.validation import ValidationMiddleware
 from app.models.match import (
@@ -33,6 +34,7 @@ from app.models.match import (
     Match,
     MatchesResponse,
     MatchResearch,
+    MatchResult,
     Prediction,
     Recommendation,
     Sentiment,
@@ -487,11 +489,40 @@ async def analyze_match(
                 outcome=outcome, recommendation=recommendation_data["advice"]
             ).inc()
 
+            # Check if match has already taken place and fetch result
+            match_result = None
+            try:
+                # Parse kickoff time
+                kickoff_str = match.kickoff
+                if kickoff_str.endswith("Z"):
+                    kickoff_str = kickoff_str[:-1]
+                kickoff_dt = datetime.fromisoformat(kickoff_str)
+
+                # If kickoff has passed, try to fetch result
+                if kickoff_dt < datetime.utcnow():
+                    result_data = await fetch_match_result(
+                        home_team=match.home_team,
+                        away_team=match.away_team,
+                        match_date=kickoff_dt.date(),
+                    )
+                    if result_data and result_data.get("status") == "FINISHED":
+                        home_score = result_data.get("home_score")
+                        away_score = result_data.get("away_score")
+                        if home_score is not None and away_score is not None:
+                            match_result = MatchResult(
+                                home_score=home_score,
+                                away_score=away_score,
+                                status="FINISHED",
+                            )
+            except Exception as e:
+                logger.warning(f"Could not fetch match result: {e}")
+
             return AnalysisResponse(
                 match_id=match_id,
                 prediction=Prediction(**prediction_data),
                 sentiment=Sentiment(score=0.0, interpretation="neutral"),
                 recommendation=Recommendation(**recommendation_data),
+                result=match_result,
             )
 
         except HTTPException:
