@@ -236,7 +236,8 @@ Today: +€57.60 | This week: +€127 | ROI: 28%
 4. **Update routing**
    - / → Home (Today + Recent)
    - /track-record → Full history
-   - Remove all other routes
+   - /explorer → Match Explorer (secondary)
+   - Remove old Dashboard, ValueBets routes
 
 ### Phase 3: Telegram Updates
 
@@ -263,6 +264,7 @@ Today: +€57.60 | This week: +€127 | ROI: 28%
 - `TrackRecordPage.tsx` — Full history view
 - `StatsBar.tsx` — Persistent header stats
 - `PLChart.tsx` — Cumulative profit/loss chart
+- `MatchExplorer.tsx` — Searchable/filterable match list with on-demand analysis
 
 ### Backend
 - `DailyPick` model
@@ -282,10 +284,76 @@ Today: +€57.60 | This week: +€127 | ROI: 28%
 
 ---
 
+---
+
+## Match Explorer (Secondary Feature)
+
+**Purpose:** Browse and analyze matches on demand. Reference tool for power users, separate from daily picks flow.
+
+### Design
+
+```
+┌─────────────────────────────────────────────────────────┐
+│  ← MATCH EXPLORER                                       │
+├─────────────────────────────────────────────────────────┤
+│                                                         │
+│  🔍 [Search teams...    ]  [⚽🎾 Sport ▼] [Status ▼]   │
+│                                                         │
+├─────────────────────────────────────────────────────────┤
+│                                                         │
+│  Today (24 matches)                                     │
+│  ┌─────────────────────────────────────────────────┐   │
+│  │ 15:00  Arsenal vs Chelsea         ⚽ Premier    │   │
+│  │        [Analyze]                               │   │
+│  ├─────────────────────────────────────────────────┤   │
+│  │ 17:30  Liverpool vs Man City      ⚽ Premier    │   │
+│  │        [Analyze]         ✓ Analyzed (12% edge) │   │
+│  ├─────────────────────────────────────────────────┤   │
+│  │ 19:00  Djokovic vs Nadal          🎾 ATP       │   │
+│  │        [Analyze]                               │   │
+│  └─────────────────────────────────────────────────┘   │
+│                                                         │
+│  Yesterday (31 matches)                                 │
+│  ...                                                    │
+│                                                         │
+│  [Load More...]                                         │
+└─────────────────────────────────────────────────────────┘
+```
+
+### Features
+- Search by team name
+- Filter by sport (Football/Tennis/All)
+- Filter by status (Upcoming/Completed/All)
+- "Analyze" button triggers on-demand analysis
+- Shows if already analyzed + edge found
+- Grouped by date
+- Paginated with "Load More"
+
+### Access
+Subtle link in footer or settings area — not in main navigation. This is a power user/reference feature.
+
+```
+┌──────────────────────────────────────────────────────┐
+│  SPORTS BETTING OPTIMIZER              [⚙️] [👤]     │
+├──────────────────────────────────────────────────────┤
+│  [🎯 Today]              [📊 Track Record]           │
+│                                                      │
+│                              [🔍 Match Explorer]     │ ← subtle link
+└──────────────────────────────────────────────────────┘
+```
+
+### Implementation
+- Reuses existing `/api/matches` endpoint with filters
+- Reuses existing analyze functionality
+- New route: `/explorer`
+- New component: `MatchExplorer.tsx`
+- Simple table/list component with search input and filter dropdowns
+
+---
+
 ## Out of Scope (for now)
 
 - Personal bet tracking ("I followed this one")
-- Match research deep dive
-- Individual value bet browsing
+- Match research deep dive (detailed news, tipster analysis)
 - Multiple ticket strategies beyond Best/Alternative
 - User-configurable stake amounts (use fixed €10 for tracking)
