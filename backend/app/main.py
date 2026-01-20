@@ -17,7 +17,6 @@ from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.ev_calculator_adapter import calculate_ev_and_kelly
 from app.adapters.news_sentiment_adapter import fetch_match_research
@@ -912,7 +911,6 @@ async def get_ticket_results_history(
 @limiter.limit("30/minute")
 async def get_todays_picks(
     request: Request,
-    session: AsyncSession = Depends(get_session),
     _user: Dict[str, Any] = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get today's daily picks (Best Bet + Alternative)."""
@@ -921,11 +919,12 @@ async def get_todays_picks(
     from app.repositories.daily_pick_repository import get_daily_pick_by_date
     from app.services.daily_pick_service import format_daily_pick_for_api
 
-    pick = await get_daily_pick_by_date(session, date.today())
-    if not pick:
-        raise HTTPException(status_code=404, detail="No picks for today yet")
+    async with get_session() as session:
+        pick = await get_daily_pick_by_date(session, date.today())
+        if not pick:
+            raise HTTPException(status_code=404, detail="No picks for today yet")
 
-    return format_daily_pick_for_api(pick)
+        return format_daily_pick_for_api(pick)
 
 
 @app.get("/api/daily-picks/recent", tags=["Daily Picks"])
@@ -933,7 +932,6 @@ async def get_todays_picks(
 async def get_recent_picks(
     request: Request,
     limit: int = Query(default=7, ge=1, le=30),
-    session: AsyncSession = Depends(get_session),
     _user: Dict[str, Any] = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get recent daily picks with summary stats."""
@@ -942,31 +940,32 @@ async def get_recent_picks(
     from app.repositories.daily_pick_repository import get_recent_daily_picks
     from app.services.daily_pick_service import format_daily_pick_for_api
 
-    picks = await get_recent_daily_picks(session, limit)
-    formatted = [format_daily_pick_for_api(p) for p in picks]
+    async with get_session() as session:
+        picks = await get_recent_daily_picks(session, limit)
+        formatted = [format_daily_pick_for_api(p) for p in picks]
 
-    # Calculate this week stats
-    week_ago = date.today() - timedelta(days=7)
-    week_picks = [p for p in picks if p.date >= week_ago]
-    week_pnl = sum(
-        (p.best_bet_pnl or 0) + (p.alt_pnl or 0)
-        for p in week_picks
-        if p.best_bet_result != "pending"
-    )
-    days_profitable = len(
-        [
-            p
+        # Calculate this week stats
+        week_ago = date.today() - timedelta(days=7)
+        week_picks = [p for p in picks if p.date >= week_ago]
+        week_pnl = sum(
+            (p.best_bet_pnl or 0) + (p.alt_pnl or 0)
             for p in week_picks
-            if p.best_bet_result != "pending" and ((p.best_bet_pnl or 0) + (p.alt_pnl or 0)) > 0
-        ]
-    )
+            if p.best_bet_result != "pending"
+        )
+        days_profitable = len(
+            [
+                p
+                for p in week_picks
+                if p.best_bet_result != "pending" and ((p.best_bet_pnl or 0) + (p.alt_pnl or 0)) > 0
+            ]
+        )
 
-    return {
-        "picks": formatted,
-        "this_week_pnl": round(week_pnl, 2),
-        "days_profitable": days_profitable,
-        "total_days": len([p for p in week_picks if p.best_bet_result != "pending"]),
-    }
+        return {
+            "picks": formatted,
+            "this_week_pnl": round(week_pnl, 2),
+            "days_profitable": days_profitable,
+            "total_days": len([p for p in week_picks if p.best_bet_result != "pending"]),
+        }
 
 
 @app.get("/api/track-record", tags=["Daily Picks"])
@@ -975,7 +974,6 @@ async def get_track_record(
     request: Request,
     days: Optional[int] = Query(default=None, ge=1, le=365),
     limit: int = Query(default=30, ge=1, le=100),
-    session: AsyncSession = Depends(get_session),
     _user: Dict[str, Any] = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get full track record with stats and history."""
@@ -985,15 +983,16 @@ async def get_track_record(
     )
     from app.services.daily_pick_service import format_daily_pick_for_api
 
-    stats = await get_track_record_stats(session, days)
-    picks = await get_recent_daily_picks(session, limit)
-    formatted = [format_daily_pick_for_api(p) for p in picks]
+    async with get_session() as session:
+        stats = await get_track_record_stats(session, days)
+        picks = await get_recent_daily_picks(session, limit)
+        formatted = [format_daily_pick_for_api(p) for p in picks]
 
-    return {
-        "best_bet": stats["best_bet"],
-        "alternative": stats["alternative"],
-        "daily_history": formatted,
-    }
+        return {
+            "best_bet": stats["best_bet"],
+            "alternative": stats["alternative"],
+            "daily_history": formatted,
+        }
 
 
 if __name__ == "__main__":
