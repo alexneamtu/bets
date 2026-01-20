@@ -60,12 +60,13 @@ function MatchCard({ match }: MatchCardProps) {
   const handleAnalyze = async (e: React.MouseEvent) => {
     e.stopPropagation();
 
-    // If already analyzed, just toggle visibility
-    if (analysis) {
-      setShowAnalysis(!showAnalysis);
+    // If showing analysis, hide it
+    if (showAnalysis) {
+      setShowAnalysis(false);
       return;
     }
 
+    // Always fetch fresh analysis (to get latest result for completed matches)
     setLoading(true);
     setError(null);
     try {
