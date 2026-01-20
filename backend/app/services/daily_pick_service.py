@@ -1,7 +1,7 @@
 """Service for generating and managing daily ticket picks."""
 
 import json
-from typing import Any, Optional
+from typing import Any
 
 from app.db.models import DailyPick
 
@@ -26,35 +26,35 @@ def generate_daily_picks(
     # Best Bet: Top N by edge
     best_bet_selections = []
     for bet in sorted_bets[:max_legs]:
-        best_bet_selections.append({
-            "home_team": bet.get("home_team") or bet.get("player1"),
-            "away_team": bet.get("away_team") or bet.get("player2"),
-            "bet_code": _normalize_bet_code(bet.get("best_bet", "")),
-            "odds": bet.get("odds", 1.0),
-            "edge_percent": bet.get("edge_percent", 0),
-            "match_id": bet.get("match_id"),
-        })
+        best_bet_selections.append(
+            {
+                "home_team": bet.get("home_team") or bet.get("player1"),
+                "away_team": bet.get("away_team") or bet.get("player2"),
+                "bet_code": _normalize_bet_code(bet.get("best_bet", "")),
+                "odds": bet.get("odds", 1.0),
+                "edge_percent": bet.get("edge_percent", 0),
+                "match_id": bet.get("match_id"),
+            }
+        )
 
     best_bet_odds = _calculate_combined_odds(best_bet_selections)
     best_bet_confidence = _calculate_confidence(best_bet_selections, value_bets)
 
     # Alternative: Top 2 with highest model probability (safer)
-    by_probability = sorted(
-        value_bets,
-        key=lambda x: x.get("model_probability", 0),
-        reverse=True
-    )
+    by_probability = sorted(value_bets, key=lambda x: x.get("model_probability", 0), reverse=True)
 
     alt_selections = []
     for bet in by_probability[:2]:
-        alt_selections.append({
-            "home_team": bet.get("home_team") or bet.get("player1"),
-            "away_team": bet.get("away_team") or bet.get("player2"),
-            "bet_code": _normalize_bet_code(bet.get("best_bet", "")),
-            "odds": bet.get("odds", 1.0),
-            "edge_percent": bet.get("edge_percent", 0),
-            "match_id": bet.get("match_id"),
-        })
+        alt_selections.append(
+            {
+                "home_team": bet.get("home_team") or bet.get("player1"),
+                "away_team": bet.get("away_team") or bet.get("player2"),
+                "bet_code": _normalize_bet_code(bet.get("best_bet", "")),
+                "odds": bet.get("odds", 1.0),
+                "edge_percent": bet.get("edge_percent", 0),
+                "match_id": bet.get("match_id"),
+            }
+        )
 
     alt_odds = _calculate_combined_odds(alt_selections)
     alt_confidence = _calculate_confidence(alt_selections, value_bets)
@@ -191,16 +191,15 @@ def _calculate_combined_odds(selections: list[dict[str, Any]]) -> float:
     return odds
 
 
-def _calculate_confidence(selections: list[dict[str, Any]], all_bets: list[dict[str, Any]]) -> float:
+def _calculate_confidence(
+    selections: list[dict[str, Any]], all_bets: list[dict[str, Any]]
+) -> float:
     """Calculate confidence based on model probabilities."""
     if not selections:
         return 0.0
 
     # Create lookup by match_id
-    prob_lookup = {
-        b.get("match_id"): b.get("model_probability", 0.5)
-        for b in all_bets
-    }
+    prob_lookup = {b.get("match_id"): b.get("model_probability", 0.5) for b in all_bets}
 
     # Combined probability
     combined = 1.0

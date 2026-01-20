@@ -7,12 +7,33 @@ from app.services.daily_pick_service import (
 class TestGenerateDailyPicks:
     def test_selects_best_bet_from_value_bets(self) -> None:
         value_bets = [
-            {"match_id": 1, "home_team": "Arsenal", "away_team": "Chelsea",
-             "best_bet": "Home", "odds": 2.10, "edge_percent": 12.4, "model_probability": 0.55},
-            {"match_id": 2, "home_team": "Liverpool", "away_team": "Man City",
-             "best_bet": "Away", "odds": 1.85, "edge_percent": 9.2, "model_probability": 0.60},
-            {"match_id": 3, "home_team": "Bayern", "away_team": "Dortmund",
-             "best_bet": "Home", "odds": 1.40, "edge_percent": 6.5, "model_probability": 0.75},
+            {
+                "match_id": 1,
+                "home_team": "Arsenal",
+                "away_team": "Chelsea",
+                "best_bet": "Home",
+                "odds": 2.10,
+                "edge_percent": 12.4,
+                "model_probability": 0.55,
+            },
+            {
+                "match_id": 2,
+                "home_team": "Liverpool",
+                "away_team": "Man City",
+                "best_bet": "Away",
+                "odds": 1.85,
+                "edge_percent": 9.2,
+                "model_probability": 0.60,
+            },
+            {
+                "match_id": 3,
+                "home_team": "Bayern",
+                "away_team": "Dortmund",
+                "best_bet": "Home",
+                "odds": 1.40,
+                "edge_percent": 6.5,
+                "model_probability": 0.75,
+            },
         ]
 
         best_bet, alternative = generate_daily_picks(value_bets, max_legs=3)
@@ -33,8 +54,15 @@ class TestGenerateDailyPicks:
 
     def test_single_value_bet(self) -> None:
         value_bets = [
-            {"match_id": 1, "home_team": "Arsenal", "away_team": "Chelsea",
-             "best_bet": "Home", "odds": 2.10, "edge_percent": 12.4, "model_probability": 0.55},
+            {
+                "match_id": 1,
+                "home_team": "Arsenal",
+                "away_team": "Chelsea",
+                "best_bet": "Home",
+                "odds": 2.10,
+                "edge_percent": 12.4,
+                "model_probability": 0.55,
+            },
         ]
 
         best_bet, alternative = generate_daily_picks(value_bets, max_legs=3)

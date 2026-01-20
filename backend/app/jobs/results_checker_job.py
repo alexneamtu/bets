@@ -177,9 +177,7 @@ async def _update_daily_picks_results(
 
         # Calculate best bet result
         best_bet_result, _ = calculate_ticket_result(best_bet_selections, match_results)
-        best_bet_pnl = calculate_pnl(
-            best_bet_result, pick.best_bet_stake, pick.best_bet_odds
-        )
+        best_bet_pnl = calculate_pnl(best_bet_result, pick.best_bet_stake, pick.best_bet_odds)
 
         # Calculate alternative result
         alt_result, _ = calculate_ticket_result(alt_selections, match_results)

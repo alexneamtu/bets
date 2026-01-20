@@ -1,6 +1,6 @@
 import json
 from datetime import date
-from typing import Any, Generator
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -26,8 +26,20 @@ def mock_session() -> AsyncMock:
 @pytest.fixture
 def sample_selections() -> list[dict[str, Any]]:
     return [
-        {"home_team": "Arsenal", "away_team": "Chelsea", "bet_code": "1", "odds": 2.10, "edge_percent": 12.4},
-        {"home_team": "Liverpool", "away_team": "Man City", "bet_code": "2", "odds": 1.85, "edge_percent": 9.2},
+        {
+            "home_team": "Arsenal",
+            "away_team": "Chelsea",
+            "bet_code": "1",
+            "odds": 2.10,
+            "edge_percent": 12.4,
+        },
+        {
+            "home_team": "Liverpool",
+            "away_team": "Man City",
+            "bet_code": "2",
+            "odds": 1.85,
+            "edge_percent": 9.2,
+        },
     ]
 
 
@@ -41,7 +53,7 @@ class TestSaveDailyPick:
         mock_result.scalar_one_or_none.return_value = None
         mock_session.execute.return_value = mock_result
 
-        result = await save_daily_pick(
+        _ = await save_daily_pick(
             session=mock_session,
             pick_date=date(2026, 1, 20),
             best_bet_selections=sample_selections,
@@ -96,10 +108,22 @@ class TestGetTrackRecordStats:
     async def test_calculates_stats_correctly(self, mock_session: AsyncMock) -> None:
         # Mock picks with results
         mock_picks = [
-            MagicMock(best_bet_result="won", best_bet_pnl=38.20, best_bet_stake=10.0,
-                     alt_result="won", alt_pnl=19.40, alt_stake=10.0),
-            MagicMock(best_bet_result="lost", best_bet_pnl=-10.0, best_bet_stake=10.0,
-                     alt_result="won", alt_pnl=14.70, alt_stake=10.0),
+            MagicMock(
+                best_bet_result="won",
+                best_bet_pnl=38.20,
+                best_bet_stake=10.0,
+                alt_result="won",
+                alt_pnl=19.40,
+                alt_stake=10.0,
+            ),
+            MagicMock(
+                best_bet_result="lost",
+                best_bet_pnl=-10.0,
+                best_bet_stake=10.0,
+                alt_result="won",
+                alt_pnl=14.70,
+                alt_stake=10.0,
+            ),
         ]
 
         mock_scalars = MagicMock()

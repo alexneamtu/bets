@@ -205,12 +205,10 @@ class DailyPick(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "best_bet_result IN ('pending', 'won', 'lost', 'partial')",
-            name="chk_best_bet_result"
+            "best_bet_result IN ('pending', 'won', 'lost', 'partial')", name="chk_best_bet_result"
         ),
         CheckConstraint(
-            "alt_result IN ('pending', 'won', 'lost', 'partial')",
-            name="chk_alt_result"
+            "alt_result IN ('pending', 'won', 'lost', 'partial')", name="chk_alt_result"
         ),
     )
 

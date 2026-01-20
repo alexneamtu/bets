@@ -107,6 +107,7 @@ async def get_track_record_stats(
     """Calculate track record statistics."""
     if days:
         from datetime import timedelta
+
         cutoff = date.today() - timedelta(days=days)
         stmt = select(DailyPick).where(DailyPick.date >= cutoff)
     else:

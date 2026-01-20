@@ -123,26 +123,30 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
         all_value_bets = []
         # Convert value bets to dict format for daily pick generation
         for bet in value_bets:
-            all_value_bets.append({
-                "match_id": bet.match_id,
-                "home_team": bet.home_team,
-                "away_team": bet.away_team,
-                "best_bet": bet.best_bet,
-                "odds": bet.odds,
-                "edge_percent": bet.edge_percent,
-                "model_probability": bet.model_probability,
-            })
+            all_value_bets.append(
+                {
+                    "match_id": bet.match_id,
+                    "home_team": bet.home_team,
+                    "away_team": bet.away_team,
+                    "best_bet": bet.best_bet,
+                    "odds": bet.odds,
+                    "edge_percent": bet.edge_percent,
+                    "model_probability": bet.model_probability,
+                }
+            )
         # Tennis value bets
         for tennis_bet in tennis_value_bets:
-            all_value_bets.append({
-                "match_id": tennis_bet.match_id,
-                "player1": tennis_bet.player1,
-                "player2": tennis_bet.player2,
-                "best_bet": tennis_bet.best_bet,
-                "odds": tennis_bet.odds,
-                "edge_percent": tennis_bet.edge_percent,
-                "model_probability": tennis_bet.model_probability,
-            })
+            all_value_bets.append(
+                {
+                    "match_id": tennis_bet.match_id,
+                    "player1": tennis_bet.player1,
+                    "player2": tennis_bet.player2,
+                    "best_bet": tennis_bet.best_bet,
+                    "odds": tennis_bet.odds,
+                    "edge_percent": tennis_bet.edge_percent,
+                    "model_probability": tennis_bet.model_probability,
+                }
+            )
 
         best_bet, alternative = generate_daily_picks(all_value_bets, max_legs=3, stake=10.0)
 

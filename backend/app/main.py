@@ -15,9 +15,9 @@ from prometheus_fastapi_instrumentator import Instrumentator
 from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
 from slowapi import Limiter, _rate_limit_exceeded_handler
-from sqlalchemy.ext.asyncio import AsyncSession
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.ev_calculator_adapter import calculate_ev_and_kelly
 from app.adapters.news_sentiment_adapter import fetch_match_research
@@ -917,6 +917,7 @@ async def get_todays_picks(
 ) -> Dict[str, Any]:
     """Get today's daily picks (Best Bet + Alternative)."""
     from datetime import date
+
     from app.repositories.daily_pick_repository import get_daily_pick_by_date
     from app.services.daily_pick_service import format_daily_pick_for_api
 
@@ -937,6 +938,7 @@ async def get_recent_picks(
 ) -> Dict[str, Any]:
     """Get recent daily picks with summary stats."""
     from datetime import date, timedelta
+
     from app.repositories.daily_pick_repository import get_recent_daily_picks
     from app.services.daily_pick_service import format_daily_pick_for_api
 
@@ -951,11 +953,13 @@ async def get_recent_picks(
         for p in week_picks
         if p.best_bet_result != "pending"
     )
-    days_profitable = len([
-        p for p in week_picks
-        if p.best_bet_result != "pending"
-        and ((p.best_bet_pnl or 0) + (p.alt_pnl or 0)) > 0
-    ])
+    days_profitable = len(
+        [
+            p
+            for p in week_picks
+            if p.best_bet_result != "pending" and ((p.best_bet_pnl or 0) + (p.alt_pnl or 0)) > 0
+        ]
+    )
 
     return {
         "picks": formatted,
