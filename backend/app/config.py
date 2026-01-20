@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     llm_provider: str = "deepseek"  # "deepseek" or "anthropic"
     llm_processing_enabled: bool = True
 
+    # Football Data API (for match results)
+    football_data_api_key: str = ""
+
     # Scraping Configuration
     scraping_enabled: bool = True
     scraping_timeout: int = 30
