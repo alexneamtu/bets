@@ -345,6 +345,16 @@ async def get_all_matches(
     """
     from datetime import datetime
 
+    def parse_kickoff(kickoff_str: str) -> datetime | None:
+        """Parse kickoff string to datetime."""
+        try:
+            # Handle ISO format with Z suffix
+            if kickoff_str.endswith("Z"):
+                kickoff_str = kickoff_str[:-1]
+            return datetime.fromisoformat(kickoff_str)
+        except (ValueError, TypeError):
+            return None
+
     try:
         matches = await get_matches()
 
@@ -356,9 +366,17 @@ async def get_all_matches(
         if status and status != "all":
             now = datetime.utcnow()
             if status == "upcoming":
-                matches = [m for m in matches if m.kickoff and m.kickoff > now]
+                matches = [
+                    m
+                    for m in matches
+                    if m.kickoff and (ko := parse_kickoff(m.kickoff)) and ko > now
+                ]
             elif status == "completed":
-                matches = [m for m in matches if m.kickoff and m.kickoff <= now]
+                matches = [
+                    m
+                    for m in matches
+                    if m.kickoff and (ko := parse_kickoff(m.kickoff)) and ko <= now
+                ]
 
         logger.info(
             f"Retrieved {len(matches)} matches (sport: {sport or 'all'}, status: {status or 'all'})"
