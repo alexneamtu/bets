@@ -222,6 +222,79 @@ class TelegramService:
 
         return await self.send_message(message)
 
+    async def send_daily_picks(
+        self,
+        target_date: date,
+        best_bet: dict[str, Any],
+        alternative: dict[str, Any],
+    ) -> bool:
+        """Send daily picks notification with simplified format."""
+        message = f"<b>🎯 Today's Picks ({target_date.strftime('%b %d')})</b>\n\n"
+
+        # Best Bet ticket
+        if best_bet.get("selections"):
+            message += "<b>🏆 BEST BET</b>\n"
+            message += "─" * 25 + "\n"
+
+            for sel in best_bet["selections"]:
+                home = sel.get("home_team", "")
+                away = sel.get("away_team", "")
+                bet_code = sel.get("bet_code", "")
+                odds = sel.get("odds", 1.0)
+                edge = sel.get("edge_percent", 0)
+
+                message += f"  {home} vs {away}\n"
+                message += f"  ➤ <b>{bet_code}</b> @ {odds:.2f} (edge: {edge:.0f}%)\n"
+
+            combined = best_bet.get("combined_odds", 1.0)
+            stake = best_bet.get("stake", 10.0)
+            potential = best_bet.get("potential_win", stake * combined)
+            confidence = best_bet.get("confidence", 0)
+
+            message += "─" * 25 + "\n"
+            message += f"<b>Combined:</b> {combined:.2f}\n"
+            message += f"<b>Stake:</b> {stake:.0f} RON → <b>Win: {potential:.0f} RON</b>\n"
+            if confidence:
+                message += f"<i>Confidence: {confidence * 100:.0f}%</i>\n"
+        else:
+            message += "<b>🏆 BEST BET</b>\n"
+            message += "No picks available\n"
+
+        message += "\n"
+
+        # Alternative ticket
+        if alternative.get("selections"):
+            message += "<b>📊 ALTERNATIVE</b>\n"
+            message += "─" * 25 + "\n"
+
+            for sel in alternative["selections"]:
+                home = sel.get("home_team", "")
+                away = sel.get("away_team", "")
+                bet_code = sel.get("bet_code", "")
+                odds = sel.get("odds", 1.0)
+                edge = sel.get("edge_percent", 0)
+
+                message += f"  {home} vs {away}\n"
+                message += f"  ➤ <b>{bet_code}</b> @ {odds:.2f} (edge: {edge:.0f}%)\n"
+
+            combined = alternative.get("combined_odds", 1.0)
+            stake = alternative.get("stake", 10.0)
+            potential = alternative.get("potential_win", stake * combined)
+            confidence = alternative.get("confidence", 0)
+
+            message += "─" * 25 + "\n"
+            message += f"<b>Combined:</b> {combined:.2f}\n"
+            message += f"<b>Stake:</b> {stake:.0f} RON → <b>Win: {potential:.0f} RON</b>\n"
+            if confidence:
+                message += f"<i>Confidence: {confidence * 100:.0f}%</i>\n"
+        else:
+            message += "<b>📊 ALTERNATIVE</b>\n"
+            message += "No picks available\n"
+
+        message += "\n<i>Good luck! 🍀</i>"
+
+        return await self.send_message(message)
+
     async def send_results_summary(
         self,
         results: list[dict[str, Any]],

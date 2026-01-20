@@ -7,7 +7,9 @@ from typing import Any
 from app.adapters.news_sentiment_adapter import fetch_match_research
 from app.config import settings
 from app.db.session import get_session
+from app.repositories.daily_pick_repository import save_daily_pick
 from app.scrapers.superbet_scraper import SuperbetScraper
+from app.services.daily_pick_service import generate_daily_picks
 from app.services.job_status_service import update_job_progress
 from app.services.matches_cache import (
     save_matches_to_cache,
@@ -116,17 +118,63 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
                     research_progress, f"Fetching research ({idx + 1}/{len(value_bets)})"
                 )
 
-        # 4. Get yesterday's summary
-        yesterday_summary = None
+        # 4. Generate and save daily picks
+        update_progress(92, "Generating daily picks...")
+        all_value_bets = []
+        # Convert value bets to dict format for daily pick generation
+        for bet in value_bets:
+            all_value_bets.append(
+                {
+                    "match_id": bet.match_id,
+                    "home_team": bet.home_team,
+                    "away_team": bet.away_team,
+                    "best_bet": bet.best_bet,
+                    "odds": bet.odds,
+                    "edge_percent": bet.edge_percent,
+                    "model_probability": bet.model_probability,
+                }
+            )
+        # Tennis value bets
+        for tennis_bet in tennis_value_bets:
+            all_value_bets.append(
+                {
+                    "match_id": tennis_bet.match_id,
+                    "player1": tennis_bet.player1,
+                    "player2": tennis_bet.player2,
+                    "best_bet": tennis_bet.best_bet,
+                    "odds": tennis_bet.odds,
+                    "edge_percent": tennis_bet.edge_percent,
+                    "model_probability": tennis_bet.model_probability,
+                }
+            )
 
-        # 5. Send Telegram notification (95-100%)
+        best_bet, alternative = generate_daily_picks(all_value_bets, max_legs=3, stake=10.0)
+
+        # Save daily picks to database
+        if best_bet["selections"] or alternative["selections"]:
+            try:
+                async with get_session() as session:
+                    await save_daily_pick(
+                        session=session,
+                        pick_date=date.today(),
+                        best_bet_selections=best_bet["selections"],
+                        best_bet_odds=best_bet["combined_odds"],
+                        best_bet_confidence=best_bet.get("confidence", 0.0),
+                        alt_selections=alternative["selections"],
+                        alt_odds=alternative["combined_odds"],
+                        alt_confidence=alternative.get("confidence", 0.0),
+                    )
+                    logger.info("Saved daily picks to database")
+            except Exception as e:
+                logger.warning(f"Failed to save daily picks to database: {e}")
+
+        # 5. Send Telegram notification with daily picks (95-100%)
         update_progress(95, "Sending Telegram notification...")
         telegram = get_telegram_service()
-        await telegram.send_daily_value_bets(
-            value_bets=value_bets,
+        await telegram.send_daily_picks(
             target_date=date.today(),
-            yesterday_summary=yesterday_summary,
-            tennis_value_bets=tennis_value_bets,
+            best_bet=best_bet,
+            alternative=alternative,
         )
 
         logger.info("Daily value bets job completed successfully")

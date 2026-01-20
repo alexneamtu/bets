@@ -290,3 +290,63 @@ class TennisValueBetsResponse(BaseModel):
     total_matches_analyzed: int
     daily_budget_ron: float
     min_edge_threshold: float
+
+
+# Daily Picks Models
+class DailyPickSelection(BaseModel):
+    """Single selection in a daily pick ticket."""
+
+    home_team: str
+    away_team: str
+    bet_code: str  # "1", "X", "2"
+    odds: float
+    edge_percent: float
+    match_id: Optional[int] = None
+
+
+class DailyPickTicket(BaseModel):
+    """Single ticket (Best Bet or Alternative)."""
+
+    selections: list[DailyPickSelection]
+    combined_odds: float
+    stake: float
+    potential_win: float
+    confidence: Optional[float] = None
+    result: str = "pending"  # pending/won/lost
+    pnl: Optional[float] = None
+
+
+class DailyPickResponse(BaseModel):
+    """Response for a single day's picks."""
+
+    date: str
+    best_bet: DailyPickTicket
+    alternative: DailyPickTicket
+
+
+class RecentPicksResponse(BaseModel):
+    """Response for recent daily picks."""
+
+    picks: list[DailyPickResponse]
+    this_week_pnl: float
+    days_profitable: int
+    total_days: int
+
+
+class TrackRecordStats(BaseModel):
+    """Statistics for a ticket type."""
+
+    total_picks: int
+    wins: int
+    win_rate: float
+    total_pnl: float
+    total_staked: float
+    roi: float
+
+
+class TrackRecordResponse(BaseModel):
+    """Full track record response."""
+
+    best_bet: TrackRecordStats
+    alternative: TrackRecordStats
+    daily_history: list[DailyPickResponse]

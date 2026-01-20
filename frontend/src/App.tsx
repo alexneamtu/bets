@@ -1,5 +1,5 @@
 import { useEffect, useCallback, useState } from "react";
-import { Routes, Route, Link } from "react-router-dom";
+import { Routes, Route, Link, useLocation } from "react-router-dom";
 import {
   SignedIn,
   SignedOut,
@@ -7,7 +7,9 @@ import {
   UserButton,
   useAuth,
 } from "@clerk/clerk-react";
-import Dashboard from "./pages/Dashboard";
+import HomePage from "./pages/HomePage";
+import TrackRecordPage from "./pages/TrackRecordPage";
+import MatchExplorer from "./pages/MatchExplorer";
 import MatchResearch from "./pages/MatchResearch";
 import ValueBets from "./pages/ValueBets";
 import { setTokenGetter } from "./services/api";
@@ -17,16 +19,45 @@ import "./App.css";
 // Navbar component with scraper indicator
 function Navbar() {
   const { scraperState } = useScraper();
+  const location = useLocation();
+
+  const isActive = (path: string) => location.pathname === path;
 
   return (
     <nav className="navbar navbar-expand navbar-dark bg-dark px-3">
-      <Link to="/" className="navbar-brand">Sports Betting Optimizer</Link>
+      <Link to="/" className="navbar-brand">Betting Optimizer</Link>
       <ul className="navbar-nav me-auto">
         <li className="nav-item">
-          <Link to="/" className="nav-link">Dashboard</Link>
+          <Link
+            to="/"
+            className={`nav-link ${isActive("/") ? "active" : ""}`}
+          >
+            Today&apos;s Picks
+          </Link>
         </li>
         <li className="nav-item">
-          <Link to="/value-bets" className="nav-link">Value Bets</Link>
+          <Link
+            to="/track-record"
+            className={`nav-link ${isActive("/track-record") ? "active" : ""}`}
+          >
+            Track Record
+          </Link>
+        </li>
+        <li className="nav-item">
+          <Link
+            to="/matches"
+            className={`nav-link ${isActive("/matches") ? "active" : ""}`}
+          >
+            Matches
+          </Link>
+        </li>
+        <li className="nav-item">
+          <Link
+            to="/value-bets"
+            className={`nav-link ${isActive("/value-bets") ? "active" : ""}`}
+          >
+            Value Bets
+          </Link>
         </li>
       </ul>
       {/* Global scraper indicator */}
@@ -56,7 +87,9 @@ function AppContent() {
     <ScraperProvider onScraperComplete={handleScraperComplete}>
       <Navbar />
       <Routes>
-        <Route path="/" element={<Dashboard />} />
+        <Route path="/" element={<HomePage key={refreshKey} />} />
+        <Route path="/track-record" element={<TrackRecordPage />} />
+        <Route path="/matches" element={<MatchExplorer />} />
         <Route path="/value-bets" element={<ValueBets key={refreshKey} />} />
         <Route path="/match/:matchId" element={<MatchResearch />} />
       </Routes>

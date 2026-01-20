@@ -1,6 +1,7 @@
 """Job to check match results and update recommendations."""
 
 import asyncio
+import json
 import logging
 from datetime import date, timedelta
 from typing import Any, Optional
@@ -9,11 +10,16 @@ import httpx
 
 from app.config import settings
 from app.db.session import get_session
+from app.repositories.daily_pick_repository import (
+    get_recent_daily_picks,
+    update_daily_pick_results,
+)
 from app.repositories.recommendation_repository import (
     get_pending_results,
     get_profit_summary,
     update_recommendation_result,
 )
+from app.services.daily_pick_service import calculate_pnl, calculate_ticket_result
 from app.services.scheduler_service import get_scheduler
 from app.services.telegram_service import get_telegram_service
 
@@ -135,6 +141,65 @@ def calculate_profit(outcome: str, stake_ron: float, odds: float) -> float:
     return 0.0  # void
 
 
+async def _update_daily_picks_results(
+    session: Any,
+    results: list[dict[str, Any]],
+) -> None:
+    """Update daily pick results based on match outcomes."""
+    if not results:
+        return
+
+    # Build match results lookup: (home_team, away_team) -> {home_score, away_score}
+    match_results: dict[tuple[str, str], dict[str, int]] = {}
+    for r in results:
+        if r.get("home_score") is not None and r.get("away_score") is not None:
+            key = (r["home_team"], r["away_team"])
+            match_results[key] = {
+                "home_score": r["home_score"],
+                "away_score": r["away_score"],
+            }
+
+    if not match_results:
+        logger.info("No match results to update daily picks with")
+        return
+
+    # Get recent daily picks that are still pending
+    recent_picks = await get_recent_daily_picks(session, limit=7)
+
+    for pick in recent_picks:
+        # Skip if already resolved
+        if pick.best_bet_result != "pending" and pick.alt_result != "pending":
+            continue
+
+        # Parse selections
+        best_bet_selections = json.loads(pick.best_bet_selections)
+        alt_selections = json.loads(pick.alt_selections)
+
+        # Calculate best bet result
+        best_bet_result, _ = calculate_ticket_result(best_bet_selections, match_results)
+        best_bet_pnl = calculate_pnl(best_bet_result, pick.best_bet_stake, pick.best_bet_odds)
+
+        # Calculate alternative result
+        alt_result, _ = calculate_ticket_result(alt_selections, match_results)
+        alt_pnl = calculate_pnl(alt_result, pick.alt_stake, pick.alt_odds)
+
+        # Update if either ticket has a final result
+        if best_bet_result != "pending" or alt_result != "pending":
+            await update_daily_pick_results(
+                session=session,
+                pick_date=pick.date,
+                best_bet_result=best_bet_result,
+                best_bet_pnl=best_bet_pnl,
+                alt_result=alt_result,
+                alt_pnl=alt_pnl,
+            )
+            logger.info(
+                f"Updated daily pick for {pick.date}: "
+                f"best_bet={best_bet_result} (PnL: {best_bet_pnl:.2f}), "
+                f"alt={alt_result} (PnL: {alt_pnl:.2f})"
+            )
+
+
 async def run_results_checker_job() -> None:
     """Run the results checker job."""
     logger.info("Starting results checker job")
@@ -212,6 +277,9 @@ async def run_results_checker_job() -> None:
             first_of_month = date.today().replace(day=1)
             summary = await get_profit_summary(session, first_of_month)
             monthly_profit = summary.get("total_profit_ron", 0.0)
+
+            # Update daily picks with results
+            await _update_daily_picks_results(session, results)
 
             # Send Telegram summary
             if results:
@@ -336,8 +404,12 @@ async def run_results_checker_job_with_progress(
             summary = await get_profit_summary(session, first_of_month)
             monthly_profit = summary.get("total_profit_ron", 0.0)
 
+            # Update daily picks with results
+            update_progress(88, "Updating daily pick results...")
+            await _update_daily_picks_results(session, results)
+
             # Send Telegram summary
-            update_progress(90, "Sending Telegram notification...")
+            update_progress(92, "Sending Telegram notification...")
             if results:
                 telegram = get_telegram_service()
                 yesterday = date.today() - timedelta(days=1)

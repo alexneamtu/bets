@@ -6,6 +6,9 @@ import type {
   MatchResearch,
   ValueBetsResponse,
   TicketResultsResponse,
+  DailyPickResponse,
+  RecentPicksResponse,
+  TrackRecordResponse,
 } from "../types";
 
 const API_BASE_URL =
@@ -145,6 +148,30 @@ export const triggerResultsChecker = async (): Promise<{ status: string; job_id?
 
 export const getJobStatus = async (jobId: string): Promise<JobStatusResponse> => {
   const response = await api.get<JobStatusResponse>(`/jobs/${jobId}/status`);
+  return response.data;
+};
+
+// Daily Picks API functions
+export const fetchTodaysPicks = async (): Promise<DailyPickResponse | null> => {
+  try {
+    const response = await api.get<DailyPickResponse>("/daily-picks/today");
+    return response.data;
+  } catch (error) {
+    // Return null if no picks for today (404)
+    if (axios.isAxiosError(error) && error.response?.status === 404) {
+      return null;
+    }
+    throw error;
+  }
+};
+
+export const fetchRecentPicks = async (limit = 7): Promise<RecentPicksResponse> => {
+  const response = await api.get<RecentPicksResponse>(`/daily-picks/recent?limit=${limit}`);
+  return response.data;
+};
+
+export const fetchTrackRecord = async (): Promise<TrackRecordResponse> => {
+  const response = await api.get<TrackRecordResponse>("/track-record");
   return response.data;
 };
 
