@@ -23,14 +23,39 @@ logger = logging.getLogger(__name__)
 FOOTBALL_DATA_URL = "https://api.football-data.org/v4/matches"
 
 
+def _team_matches(search_term: str, team_data: dict[str, Any]) -> bool:
+    """Check if search term matches team name, shortName, or tla."""
+    search_lower = search_term.lower()
+    name = team_data.get("name", "").lower()
+    short_name = team_data.get("shortName", "").lower()
+    tla = team_data.get("tla", "").lower()
+
+    # Check if search term is in full name or short name
+    if search_lower in name or search_lower in short_name:
+        return True
+
+    # Check if full name or short name contains search term
+    if name in search_lower or short_name in search_lower:
+        return True
+
+    # Check TLA match (exact)
+    if search_lower == tla:
+        return True
+
+    # Check first word match (e.g., "Brighton" matches "Brighton & Hove Albion")
+    name_first_word = name.split()[0] if name else ""
+    if search_lower == name_first_word or name_first_word == search_lower:
+        return True
+
+    return False
+
+
 async def fetch_match_result(
     home_team: str,
     away_team: str,
     match_date: date,
 ) -> Optional[dict[str, Any]]:
     """Fetch match result from football-data.org API."""
-    # Note: This is a placeholder. In production, you'd need proper team name matching
-    # and potentially a paid API for better coverage.
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             headers: dict[str, str] = {}
@@ -53,18 +78,28 @@ async def fetch_match_result(
             data = response.json()
             matches = data.get("matches", [])
 
-            # Try to find matching match (simplified matching)
-            for match in matches:
-                home = match.get("homeTeam", {}).get("name", "").lower()
-                away = match.get("awayTeam", {}).get("name", "").lower()
+            logger.info(
+                f"Searching for {home_team} vs {away_team} on {match_date}, found {len(matches)} matches"
+            )
 
-                if home_team.lower() in home and away_team.lower() in away:
+            # Try to find matching match
+            for match in matches:
+                home_data = match.get("homeTeam", {})
+                away_data = match.get("awayTeam", {})
+
+                if _team_matches(home_team, home_data) and _team_matches(away_team, away_data):
                     score = match.get("score", {}).get("fullTime", {})
+                    logger.info(
+                        f"Found match: {home_data.get('name')} vs {away_data.get('name')} "
+                        f"- {score.get('home')}-{score.get('away')} ({match.get('status')})"
+                    )
                     return {
                         "home_score": score.get("home"),
                         "away_score": score.get("away"),
                         "status": match.get("status"),
                     }
+
+            logger.warning(f"No match found for {home_team} vs {away_team} on {match_date}")
 
     except Exception as e:
         logger.error(f"Error fetching match result: {e}")
