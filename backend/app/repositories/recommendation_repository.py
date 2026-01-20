@@ -63,7 +63,7 @@ async def get_recommendations_for_date(
 
 async def get_pending_results(session: AsyncSession) -> list[Recommendation]:
     """Get recommendations where outcome is not yet set and kickoff has passed."""
-    now = datetime.now(timezone.utc)
+    now = datetime.utcnow()  # Use naive datetime to match DB column
     stmt = select(Recommendation).where(
         Recommendation.outcome.is_(None),
         Recommendation.kickoff < now,
