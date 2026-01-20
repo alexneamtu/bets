@@ -5,7 +5,9 @@ import sqlalchemy as sa
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -171,6 +173,45 @@ class Recommendation(Base):
     __table_args__ = (
         Index("idx_recommendations_date", "date"),
         Index("idx_recommendations_outcome", "outcome"),
+    )
+
+
+class DailyPick(Base):
+    """Daily ticket picks - one Best Bet and one Alternative per day."""
+
+    __tablename__ = "daily_picks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    date: Mapped[datetime] = mapped_column(Date, unique=True, index=True)
+
+    # Best Bet ticket
+    best_bet_selections: Mapped[str] = mapped_column(Text)  # JSON string
+    best_bet_odds: Mapped[float] = mapped_column(Float)
+    best_bet_stake: Mapped[float] = mapped_column(Float, default=10.0)
+    best_bet_confidence: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    best_bet_result: Mapped[str] = mapped_column(String(20), default="pending")
+    best_bet_pnl: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+
+    # Alternative ticket
+    alt_selections: Mapped[str] = mapped_column(Text)  # JSON string
+    alt_odds: Mapped[float] = mapped_column(Float)
+    alt_stake: Mapped[float] = mapped_column(Float, default=10.0)
+    alt_confidence: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    alt_result: Mapped[str] = mapped_column(String(20), default="pending")
+    alt_pnl: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now)
+
+    __table_args__ = (
+        CheckConstraint(
+            "best_bet_result IN ('pending', 'won', 'lost', 'partial')",
+            name="chk_best_bet_result"
+        ),
+        CheckConstraint(
+            "alt_result IN ('pending', 'won', 'lost', 'partial')",
+            name="chk_alt_result"
+        ),
     )
 
 
