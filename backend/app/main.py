@@ -333,6 +333,7 @@ async def get_all_matches(
     request: Request,
     _user: Dict[str, Any] = Depends(get_current_user),
     sport: str | None = Query(None, description="Filter by sport: football, tennis, or all"),
+    status: str | None = Query(None, description="Filter by status: upcoming, completed, or all"),
 ) -> MatchesResponse:
     """
     Fetch all available matches with odds from Superbet.ro
@@ -340,7 +341,10 @@ async def get_all_matches(
 
     Query params:
     - sport: Filter by sport type (football, tennis, or all/none for both)
+    - status: Filter by status (upcoming = not started, completed = kickoff passed)
     """
+    from datetime import datetime
+
     try:
         matches = await get_matches()
 
@@ -348,7 +352,17 @@ async def get_all_matches(
         if sport and sport != "all":
             matches = [m for m in matches if m.sport == sport]
 
-        logger.info(f"Retrieved {len(matches)} matches (sport filter: {sport or 'all'})")
+        # Filter by status if specified
+        if status and status != "all":
+            now = datetime.utcnow()
+            if status == "upcoming":
+                matches = [m for m in matches if m.kickoff and m.kickoff > now]
+            elif status == "completed":
+                matches = [m for m in matches if m.kickoff and m.kickoff <= now]
+
+        logger.info(
+            f"Retrieved {len(matches)} matches (sport: {sport or 'all'}, status: {status or 'all'})"
+        )
         return MatchesResponse(matches=matches)
     except Exception as e:
         logger.error(f"Error fetching matches: {e}", exc_info=True)

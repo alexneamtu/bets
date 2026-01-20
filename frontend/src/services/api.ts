@@ -54,9 +54,12 @@ api.interceptors.response.use(
   },
 );
 
-export const fetchMatches = async (sport?: string): Promise<Match[]> => {
-  const params = sport && sport !== "all" ? `?sport=${sport}` : "";
-  const response = await api.get<MatchesResponse>(`/matches${params}`);
+export const fetchMatches = async (sport?: string, status?: string): Promise<Match[]> => {
+  const params = new URLSearchParams();
+  if (sport && sport !== "all") params.append("sport", sport);
+  if (status && status !== "all") params.append("status", status);
+  const queryString = params.toString() ? `?${params.toString()}` : "";
+  const response = await api.get<MatchesResponse>(`/matches${queryString}`);
   return response.data.matches;
 };
 
