@@ -1,17 +1,16 @@
 """Service for generating and managing daily ticket picks."""
 
-from datetime import date
-from typing import Optional
 import json
+from typing import Any, Optional
 
 from app.db.models import DailyPick
 
 
 def generate_daily_picks(
-    value_bets: list[dict],
+    value_bets: list[dict[str, Any]],
     max_legs: int = 3,
     stake: float = 10.0,
-) -> tuple[dict, dict]:
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """
     Generate Best Bet and Alternative tickets from value bets.
 
@@ -80,8 +79,8 @@ def generate_daily_picks(
 
 
 def calculate_ticket_result(
-    selections: list[dict],
-    match_results: dict[tuple[str, str], dict],
+    selections: list[dict[str, Any]],
+    match_results: dict[tuple[str, str], dict[str, int]],
 ) -> tuple[str, int]:
     """
     Calculate ticket result based on match outcomes.
@@ -145,7 +144,7 @@ def calculate_pnl(
         return 0.0
 
 
-def format_daily_pick_for_api(pick: DailyPick) -> dict:
+def format_daily_pick_for_api(pick: DailyPick) -> dict[str, Any]:
     """Format DailyPick model for API response."""
     return {
         "date": pick.date.isoformat(),
@@ -182,7 +181,7 @@ def _normalize_bet_code(bet: str) -> str:
     return bet
 
 
-def _calculate_combined_odds(selections: list[dict]) -> float:
+def _calculate_combined_odds(selections: list[dict[str, Any]]) -> float:
     """Calculate combined odds for accumulator."""
     if not selections:
         return 1.0
@@ -192,7 +191,7 @@ def _calculate_combined_odds(selections: list[dict]) -> float:
     return odds
 
 
-def _calculate_confidence(selections: list[dict], all_bets: list[dict]) -> float:
+def _calculate_confidence(selections: list[dict[str, Any]], all_bets: list[dict[str, Any]]) -> float:
     """Calculate confidence based on model probabilities."""
     if not selections:
         return 0.0
@@ -212,7 +211,7 @@ def _calculate_confidence(selections: list[dict], all_bets: list[dict]) -> float
     return combined
 
 
-def _empty_ticket(stake: float) -> dict:
+def _empty_ticket(stake: float) -> dict[str, Any]:
     """Return empty ticket structure."""
     return {
         "selections": [],

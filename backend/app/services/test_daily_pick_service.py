@@ -1,15 +1,11 @@
-import pytest
-from datetime import date
-from unittest.mock import AsyncMock, MagicMock, patch
-
 from app.services.daily_pick_service import (
-    generate_daily_picks,
     calculate_ticket_result,
+    generate_daily_picks,
 )
 
 
 class TestGenerateDailyPicks:
-    def test_selects_best_bet_from_value_bets(self):
+    def test_selects_best_bet_from_value_bets(self) -> None:
         value_bets = [
             {"match_id": 1, "home_team": "Arsenal", "away_team": "Chelsea",
              "best_bet": "Home", "odds": 2.10, "edge_percent": 12.4, "model_probability": 0.55},
@@ -28,14 +24,14 @@ class TestGenerateDailyPicks:
         # Alternative should be safer (fewer legs or higher confidence)
         assert len(alternative["selections"]) <= len(best_bet["selections"])
 
-    def test_empty_value_bets_returns_empty_tickets(self):
+    def test_empty_value_bets_returns_empty_tickets(self) -> None:
         best_bet, alternative = generate_daily_picks([], max_legs=3)
 
         assert best_bet["selections"] == []
         assert alternative["selections"] == []
         assert best_bet["combined_odds"] == 1.0
 
-    def test_single_value_bet(self):
+    def test_single_value_bet(self) -> None:
         value_bets = [
             {"match_id": 1, "home_team": "Arsenal", "away_team": "Chelsea",
              "best_bet": "Home", "odds": 2.10, "edge_percent": 12.4, "model_probability": 0.55},
@@ -48,7 +44,7 @@ class TestGenerateDailyPicks:
 
 
 class TestCalculateTicketResult:
-    def test_won_ticket(self):
+    def test_won_ticket(self) -> None:
         selections = [
             {"home_team": "Arsenal", "away_team": "Chelsea", "bet_code": "1"},
             {"home_team": "Liverpool", "away_team": "Man City", "bet_code": "2"},
@@ -63,7 +59,7 @@ class TestCalculateTicketResult:
         assert result == "won"
         assert legs_won == 2
 
-    def test_lost_ticket(self):
+    def test_lost_ticket(self) -> None:
         selections = [
             {"home_team": "Arsenal", "away_team": "Chelsea", "bet_code": "1"},
         ]
@@ -76,17 +72,17 @@ class TestCalculateTicketResult:
         assert result == "lost"
         assert legs_won == 0
 
-    def test_pending_ticket(self):
+    def test_pending_ticket(self) -> None:
         selections = [
             {"home_team": "Arsenal", "away_team": "Chelsea", "bet_code": "1"},
         ]
-        match_results = {}  # No results yet
+        match_results: dict[tuple[str, str], dict[str, int]] = {}  # No results yet
 
         result, legs_won = calculate_ticket_result(selections, match_results)
 
         assert result == "pending"
 
-    def test_draw_bet_won(self):
+    def test_draw_bet_won(self) -> None:
         selections = [
             {"home_team": "Arsenal", "away_team": "Chelsea", "bet_code": "X"},
         ]
@@ -99,7 +95,7 @@ class TestCalculateTicketResult:
         assert result == "won"
         assert legs_won == 1
 
-    def test_partial_results(self):
+    def test_partial_results(self) -> None:
         selections = [
             {"home_team": "Arsenal", "away_team": "Chelsea", "bet_code": "1"},
             {"home_team": "Liverpool", "away_team": "Man City", "bet_code": "2"},

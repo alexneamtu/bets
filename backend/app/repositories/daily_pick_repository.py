@@ -1,10 +1,10 @@
 """Repository for DailyPick database operations."""
 
-from datetime import date
-from typing import Optional
 import json
+from datetime import date
+from typing import Any, Optional
 
-from sqlalchemy import select, desc
+from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import DailyPick
@@ -13,10 +13,10 @@ from app.db.models import DailyPick
 async def save_daily_pick(
     session: AsyncSession,
     pick_date: date,
-    best_bet_selections: list[dict],
+    best_bet_selections: list[dict[str, Any]],
     best_bet_odds: float,
     best_bet_confidence: float,
-    alt_selections: list[dict],
+    alt_selections: list[dict[str, Any]],
     alt_odds: float,
     alt_confidence: float,
     stake: float = 10.0,
@@ -103,7 +103,7 @@ async def update_daily_pick_results(
 async def get_track_record_stats(
     session: AsyncSession,
     days: Optional[int] = None,
-) -> dict:
+) -> dict[str, Any]:
     """Calculate track record statistics."""
     if days:
         from datetime import timedelta

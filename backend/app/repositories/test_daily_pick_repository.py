@@ -1,19 +1,20 @@
-import pytest
-from datetime import date, datetime
 import json
-from unittest.mock import AsyncMock, MagicMock, patch
+from datetime import date
+from typing import Any, Generator
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 
 from app.repositories.daily_pick_repository import (
-    save_daily_pick,
     get_daily_pick_by_date,
     get_recent_daily_picks,
-    update_daily_pick_results,
     get_track_record_stats,
+    save_daily_pick,
 )
 
 
 @pytest.fixture
-def mock_session():
+def mock_session() -> AsyncMock:
     session = AsyncMock()
     session.execute = AsyncMock()
     session.commit = AsyncMock()
@@ -23,7 +24,7 @@ def mock_session():
 
 
 @pytest.fixture
-def sample_selections():
+def sample_selections() -> list[dict[str, Any]]:
     return [
         {"home_team": "Arsenal", "away_team": "Chelsea", "bet_code": "1", "odds": 2.10, "edge_percent": 12.4},
         {"home_team": "Liverpool", "away_team": "Man City", "bet_code": "2", "odds": 1.85, "edge_percent": 9.2},
@@ -32,7 +33,9 @@ def sample_selections():
 
 class TestSaveDailyPick:
     @pytest.mark.asyncio
-    async def test_creates_new_daily_pick(self, mock_session, sample_selections):
+    async def test_creates_new_daily_pick(
+        self, mock_session: AsyncMock, sample_selections: list[dict[str, Any]]
+    ) -> None:
         # Mock no existing pick
         mock_result = MagicMock()
         mock_result.scalar_one_or_none.return_value = None
@@ -55,7 +58,7 @@ class TestSaveDailyPick:
 
 class TestGetDailyPickByDate:
     @pytest.mark.asyncio
-    async def test_returns_pick_for_date(self, mock_session):
+    async def test_returns_pick_for_date(self, mock_session: AsyncMock) -> None:
         mock_pick = MagicMock()
         mock_pick.date = date(2026, 1, 20)
         mock_pick.best_bet_selections = json.dumps([{"home_team": "Arsenal"}])
@@ -72,7 +75,7 @@ class TestGetDailyPickByDate:
 
 class TestGetRecentDailyPicks:
     @pytest.mark.asyncio
-    async def test_returns_limited_picks(self, mock_session):
+    async def test_returns_limited_picks(self, mock_session: AsyncMock) -> None:
         mock_picks = [MagicMock() for _ in range(7)]
 
         mock_scalars = MagicMock()
@@ -90,7 +93,7 @@ class TestGetRecentDailyPicks:
 
 class TestGetTrackRecordStats:
     @pytest.mark.asyncio
-    async def test_calculates_stats_correctly(self, mock_session):
+    async def test_calculates_stats_correctly(self, mock_session: AsyncMock) -> None:
         # Mock picks with results
         mock_picks = [
             MagicMock(best_bet_result="won", best_bet_pnl=38.20, best_bet_stake=10.0,
