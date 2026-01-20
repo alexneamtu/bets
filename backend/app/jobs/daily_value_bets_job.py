@@ -153,6 +153,10 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
         # Save daily picks to database
         if best_bet["selections"] or alternative["selections"]:
             try:
+                logger.info(
+                    f"Saving daily picks: {len(best_bet['selections'])} best bet selections, "
+                    f"{len(alternative['selections'])} alt selections"
+                )
                 async with get_session() as session:
                     await save_daily_pick(
                         session=session,
@@ -164,9 +168,11 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
                         alt_odds=alternative["combined_odds"],
                         alt_confidence=alternative.get("confidence", 0.0),
                     )
-                    logger.info("Saved daily picks to database")
+                    logger.info("Saved daily picks to database successfully")
             except Exception as e:
-                logger.warning(f"Failed to save daily picks to database: {e}")
+                logger.error(f"Failed to save daily picks to database: {e}", exc_info=True)
+        else:
+            logger.warning("No selections to save - best_bet and alternative both empty")
 
         # 5. Send Telegram notification with daily picks (95-100%)
         update_progress(95, "Sending Telegram notification...")

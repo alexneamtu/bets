@@ -1,3 +1,4 @@
+from datetime import date as date_type
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -182,7 +183,7 @@ class DailyPick(Base):
     __tablename__ = "daily_picks"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    date: Mapped[datetime] = mapped_column(Date, unique=True, index=True)
+    date: Mapped[date_type] = mapped_column(Date, unique=True, index=True)
 
     # Best Bet ticket
     best_bet_selections: Mapped[str] = mapped_column(Text)  # JSON string
