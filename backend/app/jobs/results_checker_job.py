@@ -142,15 +142,16 @@ async def run_results_checker_job() -> None:
                 # Calculate profit
                 profit = calculate_profit(outcome, float(rec.stake_ron), float(rec.odds))
 
-                # Update recommendation in database
-                await update_recommendation_result(
-                    session=session,
-                    recommendation_id=rec.id,
-                    home_score=home_score,
-                    away_score=away_score,
-                    outcome=outcome,
-                    profit_ron=profit,
-                )
+                # Update recommendation in database (skip if scores are None)
+                if home_score is not None and away_score is not None:
+                    await update_recommendation_result(
+                        session=session,
+                        rec_id=rec.id,
+                        home_score=home_score,
+                        away_score=away_score,
+                        outcome=outcome,
+                        profit_ron=profit,
+                    )
 
                 logger.info(
                     f"Updated {rec.home_team} vs {rec.away_team}: "
@@ -173,10 +174,9 @@ async def run_results_checker_job() -> None:
                 )
 
             # Get monthly profit summary
-            today = date.today()
-            first_of_month = today.replace(day=1)
-            summary = await get_profit_summary(session, first_of_month, today)
-            monthly_profit = summary.get("total_profit", 0.0)
+            first_of_month = date.today().replace(day=1)
+            summary = await get_profit_summary(session, first_of_month)
+            monthly_profit = summary.get("total_profit_ron", 0.0)
 
             # Send Telegram summary
             if results:
