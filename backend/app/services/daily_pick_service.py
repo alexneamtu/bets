@@ -14,16 +14,16 @@ def generate_daily_picks(
     """
     Generate Best Bet and Alternative tickets from value bets.
 
-    Best Bet: Highest combined edge, up to max_legs selections
-    Alternative: Safer option with fewer legs or higher confidence
+    Best Bet: Top 3 Accumulator (highest edge)
+    Alternative: 2/5 System (win if any 2 of top 5 hit)
     """
     if not value_bets:
-        return _empty_ticket(stake), _empty_ticket(stake)
+        return _empty_ticket(stake, "accumulator"), _empty_ticket(stake, "system")
 
     # Sort by edge percentage descending
     sorted_bets = sorted(value_bets, key=lambda x: x.get("edge_percent", 0), reverse=True)
 
-    # Best Bet: Top N by edge
+    # Best Bet: Top N Accumulator by edge
     best_bet_selections = []
     for bet in sorted_bets[:max_legs]:
         best_bet_selections.append(
@@ -40,26 +40,9 @@ def generate_daily_picks(
     best_bet_odds = _calculate_combined_odds(best_bet_selections)
     best_bet_confidence = _calculate_confidence(best_bet_selections, value_bets)
 
-    # Alternative: Top 2 with highest model probability (safer)
-    by_probability = sorted(value_bets, key=lambda x: x.get("model_probability", 0), reverse=True)
-
-    alt_selections = []
-    for bet in by_probability[:2]:
-        alt_selections.append(
-            {
-                "home_team": bet.get("home_team") or bet.get("player1"),
-                "away_team": bet.get("away_team") or bet.get("player2"),
-                "bet_code": _normalize_bet_code(bet.get("best_bet", "")),
-                "odds": bet.get("odds", 1.0),
-                "edge_percent": bet.get("edge_percent", 0),
-                "match_id": bet.get("match_id"),
-            }
-        )
-
-    alt_odds = _calculate_combined_odds(alt_selections)
-    alt_confidence = _calculate_confidence(alt_selections, value_bets)
-
     best_bet = {
+        "ticket_type": "accumulator",
+        "description": f"Top {len(best_bet_selections)} Accumulator",
         "selections": best_bet_selections,
         "combined_odds": round(best_bet_odds, 2),
         "stake": stake,
@@ -67,13 +50,72 @@ def generate_daily_picks(
         "confidence": round(best_bet_confidence, 2),
     }
 
-    alternative = {
-        "selections": alt_selections,
-        "combined_odds": round(alt_odds, 2),
-        "stake": stake,
-        "potential_win": round(stake * alt_odds, 2),
-        "confidence": round(alt_confidence, 2),
-    }
+    # Alternative: 2/5 System (if 5+ bets available)
+    if len(sorted_bets) >= 5:
+        top5 = sorted_bets[:5]
+        alt_selections = []
+        for bet in top5:
+            alt_selections.append(
+                {
+                    "home_team": bet.get("home_team") or bet.get("player1"),
+                    "away_team": bet.get("away_team") or bet.get("player2"),
+                    "bet_code": _normalize_bet_code(bet.get("best_bet", "")),
+                    "odds": bet.get("odds", 1.0),
+                    "edge_percent": bet.get("edge_percent", 0),
+                    "match_id": bet.get("match_id"),
+                }
+            )
+
+        # 2/5 system = C(5,2) = 10 combinations
+        num_combos = 10
+        system_stake_per_combo = stake / 2  # Split stake across combos
+        total_system_stake = system_stake_per_combo * num_combos
+
+        # Estimated avg combined odds for 2-fold combos
+        avg_odds = sum(b.get("odds", 1.0) for b in top5) / len(top5)
+        estimated_combo_odds = avg_odds * avg_odds
+
+        alt_confidence = _calculate_confidence(alt_selections, value_bets)
+
+        alternative = {
+            "ticket_type": "system",
+            "description": "2/5 System (win if any 2 hit)",
+            "selections": alt_selections,
+            "combined_odds": round(estimated_combo_odds, 2),
+            "stake": round(total_system_stake, 2),
+            "potential_win": round(system_stake_per_combo * estimated_combo_odds * num_combos, 2),
+            "confidence": round(alt_confidence, 2),
+        }
+    else:
+        # Fallback: Top 2 by probability if not enough bets for system
+        by_probability = sorted(
+            value_bets, key=lambda x: x.get("model_probability", 0), reverse=True
+        )
+        alt_selections = []
+        for bet in by_probability[:2]:
+            alt_selections.append(
+                {
+                    "home_team": bet.get("home_team") or bet.get("player1"),
+                    "away_team": bet.get("away_team") or bet.get("player2"),
+                    "bet_code": _normalize_bet_code(bet.get("best_bet", "")),
+                    "odds": bet.get("odds", 1.0),
+                    "edge_percent": bet.get("edge_percent", 0),
+                    "match_id": bet.get("match_id"),
+                }
+            )
+
+        alt_odds = _calculate_combined_odds(alt_selections)
+        alt_confidence = _calculate_confidence(alt_selections, value_bets)
+
+        alternative = {
+            "ticket_type": "accumulator",
+            "description": "Safe Double",
+            "selections": alt_selections,
+            "combined_odds": round(alt_odds, 2),
+            "stake": stake,
+            "potential_win": round(stake * alt_odds, 2),
+            "confidence": round(alt_confidence, 2),
+        }
 
     return best_bet, alternative
 
@@ -146,10 +188,27 @@ def calculate_pnl(
 
 def format_daily_pick_for_api(pick: DailyPick) -> dict[str, Any]:
     """Format DailyPick model for API response."""
+    best_bet_selections = json.loads(pick.best_bet_selections)
+    alt_selections = json.loads(pick.alt_selections)
+
+    # Determine ticket types based on number of selections
+    best_bet_type = "accumulator"
+    best_bet_desc = f"Top {len(best_bet_selections)} Accumulator"
+
+    # 5 selections = 2/5 system, otherwise accumulator
+    if len(alt_selections) == 5:
+        alt_type = "system"
+        alt_desc = "2/5 System (win if any 2 hit)"
+    else:
+        alt_type = "accumulator"
+        alt_desc = "Safe Double" if len(alt_selections) == 2 else "Accumulator"
+
     return {
         "date": pick.date.isoformat(),
         "best_bet": {
-            "selections": json.loads(pick.best_bet_selections),
+            "ticket_type": best_bet_type,
+            "description": best_bet_desc,
+            "selections": best_bet_selections,
             "combined_odds": pick.best_bet_odds,
             "stake": pick.best_bet_stake,
             "potential_win": round(pick.best_bet_stake * pick.best_bet_odds, 2),
@@ -158,7 +217,9 @@ def format_daily_pick_for_api(pick: DailyPick) -> dict[str, Any]:
             "pnl": pick.best_bet_pnl,
         },
         "alternative": {
-            "selections": json.loads(pick.alt_selections),
+            "ticket_type": alt_type,
+            "description": alt_desc,
+            "selections": alt_selections,
             "combined_odds": pick.alt_odds,
             "stake": pick.alt_stake,
             "potential_win": round(pick.alt_stake * pick.alt_odds, 2),
@@ -210,9 +271,11 @@ def _calculate_confidence(
     return combined
 
 
-def _empty_ticket(stake: float) -> dict[str, Any]:
+def _empty_ticket(stake: float, ticket_type: str = "accumulator") -> dict[str, Any]:
     """Return empty ticket structure."""
     return {
+        "ticket_type": ticket_type,
+        "description": "No picks available",
         "selections": [],
         "combined_odds": 1.0,
         "stake": stake,

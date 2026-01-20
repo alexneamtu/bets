@@ -233,7 +233,9 @@ class TelegramService:
 
         # Best Bet ticket
         if best_bet.get("selections"):
+            desc = best_bet.get("description", "Top 3 Accumulator")
             message += "<b>🏆 BEST BET</b>\n"
+            message += f"<i>{desc}</i>\n"
             message += "─" * 25 + "\n"
 
             for sel in best_bet["selections"]:
@@ -249,13 +251,10 @@ class TelegramService:
             combined = best_bet.get("combined_odds", 1.0)
             stake = best_bet.get("stake", 10.0)
             potential = best_bet.get("potential_win", stake * combined)
-            confidence = best_bet.get("confidence", 0)
 
             message += "─" * 25 + "\n"
             message += f"<b>Combined:</b> {combined:.2f}\n"
             message += f"<b>Stake:</b> {stake:.0f} RON → <b>Win: {potential:.0f} RON</b>\n"
-            if confidence:
-                message += f"<i>Confidence: {confidence * 100:.0f}%</i>\n"
         else:
             message += "<b>🏆 BEST BET</b>\n"
             message += "No picks available\n"
@@ -264,7 +263,10 @@ class TelegramService:
 
         # Alternative ticket
         if alternative.get("selections"):
+            ticket_type = alternative.get("ticket_type", "accumulator")
+            desc = alternative.get("description", "Alternative")
             message += "<b>📊 ALTERNATIVE</b>\n"
+            message += f"<i>{desc}</i>\n"
             message += "─" * 25 + "\n"
 
             for sel in alternative["selections"]:
@@ -280,13 +282,15 @@ class TelegramService:
             combined = alternative.get("combined_odds", 1.0)
             stake = alternative.get("stake", 10.0)
             potential = alternative.get("potential_win", stake * combined)
-            confidence = alternative.get("confidence", 0)
 
             message += "─" * 25 + "\n"
-            message += f"<b>Combined:</b> {combined:.2f}\n"
-            message += f"<b>Stake:</b> {stake:.0f} RON → <b>Win: {potential:.0f} RON</b>\n"
-            if confidence:
-                message += f"<i>Confidence: {confidence * 100:.0f}%</i>\n"
+            if ticket_type == "system":
+                message += f"<b>Avg combo odds:</b> {combined:.2f}\n"
+                message += f"<b>Stake:</b> {stake:.0f} RON → <b>Win: {potential:.0f} RON</b>\n"
+                message += f"<i>(10 combos × {stake / 10:.0f} RON each)</i>\n"
+            else:
+                message += f"<b>Combined:</b> {combined:.2f}\n"
+                message += f"<b>Stake:</b> {stake:.0f} RON → <b>Win: {potential:.0f} RON</b>\n"
         else:
             message += "<b>📊 ALTERNATIVE</b>\n"
             message += "No picks available\n"

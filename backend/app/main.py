@@ -565,75 +565,65 @@ async def get_match_research(
 def _generate_ticket_recommendations(
     value_bets: list[ValueBetResponse],
 ) -> tuple[TicketRecommendation | None, TicketRecommendation | None]:
-    """Generate recommended tickets from value bets."""
+    """Generate recommended tickets from value bets using consolidated service."""
+    from app.services.daily_pick_service import generate_daily_picks
+
     if len(value_bets) < 2:
         return None, None
 
-    # Sort by edge (highest confidence first)
-    sorted_bets = sorted(value_bets, key=lambda x: x.edge_percent, reverse=True)
+    # Convert ValueBetResponse to dict format for the service
+    bets_as_dicts = [
+        {
+            "match_id": bet.match_id,
+            "home_team": bet.home_team,
+            "away_team": bet.away_team,
+            "best_bet": bet.best_bet,
+            "odds": bet.odds,
+            "edge_percent": bet.edge_percent,
+            "model_probability": bet.model_probability,
+        }
+        for bet in value_bets
+    ]
 
-    # Top 3 Accumulator
-    top3 = sorted_bets[:3]
-    combined_odds = 1.0
-    for bet in top3:
-        combined_odds *= bet.odds
+    # Use consolidated service
+    best_bet, alternative = generate_daily_picks(bets_as_dicts, max_legs=3, stake=10.0)
 
-    def _bet_code(best_bet: str) -> str:
-        if best_bet == "Home":
-            return "1"
-        elif best_bet == "Away":
-            return "2"
-        return "X"
-
-    ticket_stake = 20.0
+    # Convert service output to TicketRecommendation models
     main_ticket = TicketRecommendation(
-        ticket_type="accumulator",
+        ticket_type=best_bet.get("ticket_type", "accumulator"),
         selections=[
             TicketSelection(
-                home_team=bet.home_team,
-                away_team=bet.away_team,
-                bet_code=_bet_code(bet.best_bet),
-                odds=bet.odds,
-                edge_percent=bet.edge_percent,
+                home_team=sel["home_team"],
+                away_team=sel["away_team"],
+                bet_code=sel["bet_code"],
+                odds=sel["odds"],
+                edge_percent=sel["edge_percent"],
             )
-            for bet in top3
+            for sel in best_bet["selections"]
         ],
-        combined_odds=round(combined_odds, 2),
-        stake_ron=ticket_stake,
-        potential_win_ron=round(ticket_stake * combined_odds, 2),
-        description="Top 3 Accumulator",
+        combined_odds=best_bet["combined_odds"],
+        stake_ron=best_bet["stake"],
+        potential_win_ron=best_bet["potential_win"],
+        description=best_bet.get("description", "Top 3 Accumulator"),
     )
 
-    # 2/5 System alternative (if 5+ bets)
-    alt_ticket = None
-    if len(sorted_bets) >= 5:
-        top5 = sorted_bets[:5]
-        # 2/5 system = C(5,2) = 10 combinations
-        num_combos = 10
-        system_stake_per_combo = 5.0
-        total_system_stake = system_stake_per_combo * num_combos
-
-        # Estimated avg combined odds for 2-fold combos
-        avg_odds = sum(b.odds for b in top5) / len(top5)
-        estimated_combo_odds = avg_odds * avg_odds
-
-        alt_ticket = TicketRecommendation(
-            ticket_type="system",
-            selections=[
-                TicketSelection(
-                    home_team=bet.home_team,
-                    away_team=bet.away_team,
-                    bet_code=_bet_code(bet.best_bet),
-                    odds=bet.odds,
-                    edge_percent=bet.edge_percent,
-                )
-                for bet in top5
-            ],
-            combined_odds=round(estimated_combo_odds, 2),
-            stake_ron=total_system_stake,
-            potential_win_ron=round(system_stake_per_combo * estimated_combo_odds * num_combos, 2),
-            description="2/5 System (win if any 2 hit)",
-        )
+    alt_ticket = TicketRecommendation(
+        ticket_type=alternative.get("ticket_type", "system"),
+        selections=[
+            TicketSelection(
+                home_team=sel["home_team"],
+                away_team=sel["away_team"],
+                bet_code=sel["bet_code"],
+                odds=sel["odds"],
+                edge_percent=sel["edge_percent"],
+            )
+            for sel in alternative["selections"]
+        ],
+        combined_odds=alternative["combined_odds"],
+        stake_ron=alternative["stake"],
+        potential_win_ron=alternative["potential_win"],
+        description=alternative.get("description", "2/5 System"),
+    )
 
     return main_ticket, alt_ticket
 
