@@ -313,7 +313,7 @@ function TrackRecordPage() {
             Data will appear here once daily picks have been generated and resolved.
           </p>
           <Link to="/" className="btn btn-primary">
-            Go to Today's Picks
+            Go to Today&apos;s Picks
           </Link>
         </div>
       )}

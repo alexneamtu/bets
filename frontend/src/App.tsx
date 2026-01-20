@@ -32,7 +32,7 @@ function Navbar() {
             to="/"
             className={`nav-link ${isActive("/") ? "active" : ""}`}
           >
-            Today's Picks
+            Today&apos;s Picks
           </Link>
         </li>
         <li className="nav-item">

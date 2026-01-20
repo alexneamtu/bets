@@ -55,7 +55,7 @@ function HomePage() {
     <div className="container py-4">
       {/* Header */}
       <header className="mb-4">
-        <h1 className="display-4">Today's Picks</h1>
+        <h1 className="display-4">Today&apos;s Picks</h1>
         <p className="lead text-muted">
           AI-powered daily betting recommendations with automatic tracking
         </p>
@@ -132,7 +132,7 @@ function HomePage() {
               <div className="alert alert-info">
                 <h5 className="alert-heading">No picks available yet</h5>
                 <p className="mb-0">
-                  Today's picks will be generated when the daily job runs. Check
+                  Today&apos;s picks will be generated when the daily job runs. Check
                   back later or trigger a refresh from the admin panel.
                 </p>
               </div>
