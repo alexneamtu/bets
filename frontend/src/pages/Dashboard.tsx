@@ -2,16 +2,11 @@ import { useState, useEffect, useCallback } from "react";
 import MatchCard from "../components/MatchCard";
 import MatchCardSkeleton from "../components/MatchCardSkeleton";
 import { fetchMatches } from "../services/api";
+import { SPORT_FILTER_ICONS } from "../constants";
 import type { Match } from "../types";
 
 type SportFilter = "all" | "football" | "tennis";
 type StatusFilter = "all" | "upcoming" | "completed";
-
-const SPORT_ICONS: Record<SportFilter, string> = {
-  all: "🏆",
-  football: "⚽",
-  tennis: "🎾",
-};
 
 const STATUS_LABELS: Record<StatusFilter, string> = {
   all: "All",
@@ -64,7 +59,7 @@ function Dashboard() {
                 className={`btn ${sportFilter === sport ? "btn-primary" : "btn-outline-primary"}`}
                 onClick={() => setSportFilter(sport)}
               >
-                {SPORT_ICONS[sport]} {sport.charAt(0).toUpperCase() + sport.slice(1)}
+                {SPORT_FILTER_ICONS[sport]} {sport.charAt(0).toUpperCase() + sport.slice(1)}
               </button>
             ))}
           </div>

@@ -519,6 +519,7 @@ async def analyze_match(
                     if ev_data["ev"] > settings.confidence_threshold_high
                     else "medium" if ev_data["ev"] > settings.confidence_threshold_medium else "low"
                 ),
+                "kelly_fraction": ev_data.get("kelly_fraction", 0.0),
             }
 
             # Record metrics

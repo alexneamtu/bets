@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { formatDateDisplay, formatDateFull, getMatchStatusFromKickoff, type MatchStatus } from "../utils/dateUtils";
+import { SPORT_ICONS } from "../constants";
 import type { DailyPickTicket } from "../types";
 
 interface TicketCardProps {
@@ -15,11 +16,6 @@ const BET_CODE_LABELS: Record<string, string> = {
   "1": "Home",
   "X": "Draw",
   "2": "Away",
-};
-
-const SPORT_ICONS: Record<string, string> = {
-  football: "⚽",
-  tennis: "🎾",
 };
 
 const STATUS_CONFIG: Record<MatchStatus, { icon: string; className: string }> = {
@@ -112,13 +108,17 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
       <div className="card-body">
         {/* Selections */}
         <div className="mb-3">
-          {ticket.selections.map((sel, idx) => {
+          {ticket.selections.map((sel) => {
             const statusInfo = getSelectionStatusInfo(sel);
             const sportIcon = SPORT_ICONS[sel.sport || "football"] || "🏆";
+            // Use composite key from match details for stable React keys
+            const selectionKey = sel.match_id
+              ? `match-${sel.match_id}`
+              : `${sel.home_team}-${sel.away_team}-${sel.bet_code}`;
 
             return (
               <div
-                key={idx}
+                key={selectionKey}
                 className="d-flex justify-content-between align-items-center py-2 border-bottom"
               >
                 <div>
@@ -170,14 +170,28 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
           <div className="col-4">
             <small className="text-muted d-block">Stake</small>
             <div className="d-flex align-items-center justify-content-center gap-1">
+              <label htmlFor={`stake-${title}`} className="visually-hidden">
+                Stake amount in RON
+              </label>
               <input
+                id={`stake-${title}`}
                 type="number"
                 className="form-control form-control-sm text-center"
                 style={{ width: "60px" }}
                 value={effectiveStake}
-                onChange={(e) => setCustomStake(Number(e.target.value) || null)}
+                onChange={(e) => {
+                  const value = Number(e.target.value);
+                  // Validate: must be positive and reasonable (max 10000)
+                  if (value >= 1 && value <= 10000) {
+                    setCustomStake(value);
+                  } else if (e.target.value === "") {
+                    setCustomStake(null);
+                  }
+                }}
                 min={1}
+                max={10000}
                 step={5}
+                aria-label="Stake amount"
               />
               <small>RON</small>
             </div>

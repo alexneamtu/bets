@@ -1,15 +1,12 @@
+import type { KeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { formatDateDisplay } from "../utils/dateUtils";
+import { SPORT_ICONS } from "../constants";
 import type { ValueBet } from "../types";
 
 interface ValueBetCardProps {
   bet: ValueBet;
 }
-
-const SPORT_ICONS: Record<string, string> = {
-  football: "⚽",
-  tennis: "🎾",
-};
 
 function ValueBetCard({ bet }: ValueBetCardProps) {
   const navigate = useNavigate();
@@ -32,11 +29,22 @@ function ValueBetCard({ bet }: ValueBetCardProps) {
     navigate(`/match/${bet.match_id}`);
   };
 
+  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      handleClick();
+    }
+  };
+
   return (
     <div
       className="card mb-3 shadow-sm"
       style={{ cursor: "pointer" }}
       onClick={handleClick}
+      onKeyDown={handleKeyDown}
+      tabIndex={0}
+      role="button"
+      aria-label={`View details for ${bet.home_team} vs ${bet.away_team}, ${bet.best_bet} at ${bet.odds.toFixed(2)} odds with ${bet.edge_percent.toFixed(1)}% edge`}
     >
       <div className="card-body">
         <div className="d-flex justify-content-between align-items-start mb-2">

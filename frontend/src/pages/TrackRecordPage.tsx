@@ -93,11 +93,14 @@ function TrackRecordPage() {
     if (!trackRecord) return null;
     const best = trackRecord.best_bet;
     const alt = trackRecord.alternative;
+    const totalStaked = best.total_staked + alt.total_staked;
+    const totalPnl = best.total_pnl + alt.total_pnl;
     return {
       total_picks: best.total_picks + alt.total_picks,
-      total_pnl: best.total_pnl + alt.total_pnl,
-      total_staked: best.total_staked + alt.total_staked,
-      roi: (best.total_pnl + alt.total_pnl) / ((best.total_staked + alt.total_staked) || 1),
+      total_pnl: totalPnl,
+      total_staked: totalStaked,
+      // Return 0 ROI when no stakes placed to avoid misleading values
+      roi: totalStaked > 0 ? totalPnl / totalStaked : 0,
     };
   };
 
@@ -219,11 +222,13 @@ function TrackRecordPage() {
 
                   return (
                     <div className="accordion-item" key={pick.date}>
-                      <h2 className="accordion-header">
+                      <h2 className="accordion-header" id={`heading-${pick.date}`}>
                         <button
                           className={`accordion-button ${isExpanded ? "" : "collapsed"}`}
                           type="button"
                           onClick={() => toggleExpanded(pick.date)}
+                          aria-expanded={isExpanded}
+                          aria-controls={`panel-${pick.date}`}
                         >
                           <div className="d-flex justify-content-between align-items-center w-100 me-3">
                             <span className="fw-semibold">{formatDateOnly(pick.date)}</span>
@@ -266,6 +271,8 @@ function TrackRecordPage() {
                         </button>
                       </h2>
                       <div
+                        id={`panel-${pick.date}`}
+                        aria-labelledby={`heading-${pick.date}`}
                         className={`accordion-collapse collapse ${isExpanded ? "show" : ""}`}
                       >
                         <div className="accordion-body">

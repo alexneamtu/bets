@@ -4,16 +4,12 @@ import ValueBadge from "./ValueBadge";
 import { analyzeMatch } from "../services/api";
 import { analysisQueue } from "../utils/fetchQueue";
 import { formatDateDisplay, formatDateFull, parseKickoff, type MatchStatus } from "../utils/dateUtils";
+import { SPORT_ICONS } from "../constants";
 import type { Match, AnalysisResult, RecommendationAdvice } from "../types";
 
 interface MatchCardProps {
   match: Match;
 }
-
-const SPORT_ICONS: Record<string, string> = {
-  football: "⚽",
-  tennis: "🎾",
-};
 
 const STATUS_CONFIG: Record<MatchStatus, { icon: string; label: string; badgeClass: string }> = {
   upcoming: { icon: "🕐", label: "Upcoming", badgeClass: "bg-primary" },
@@ -21,6 +17,14 @@ const STATUS_CONFIG: Record<MatchStatus, { icon: string; label: string; badgeCla
   completed: { icon: "⚫", label: "Completed", badgeClass: "bg-secondary" },
   canceled: { icon: "✗", label: "Canceled", badgeClass: "bg-dark" },
   postponed: { icon: "⏸", label: "Postponed", badgeClass: "bg-warning text-dark" },
+};
+
+// Estimated maximum match duration by sport (in hours)
+// Football: ~2 hours (90 min + halftime + stoppage + possible extra time)
+// Tennis: ~5 hours (Grand Slam matches can go 5+ hours)
+const MATCH_DURATION_HOURS: Record<string, number> = {
+  football: 3,
+  tennis: 5,
 };
 
 // Cache analysis results in localStorage
@@ -118,7 +122,10 @@ function MatchCard({ match }: MatchCardProps) {
       const hoursPassed = timeDiff / (1000 * 60 * 60);
 
       if (timeDiff < 0) return "upcoming"; // Hasn't started
-      if (hoursPassed < 3) return "live"; // Within 3 hours of kickoff = probably live
+
+      // Use sport-specific match duration (default 3 hours for unknown sports)
+      const maxDuration = MATCH_DURATION_HOURS[match.sport || "football"] || 3;
+      if (hoursPassed < maxDuration) return "live";
       return "completed";
     } catch {
       return "upcoming";
@@ -226,11 +233,22 @@ function MatchCard({ match }: MatchCardProps) {
     navigate(`/match/${match.id}`);
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      handleCardClick();
+    }
+  };
+
   return (
     <div
       className="card mb-3 shadow-sm"
       style={{ cursor: "pointer" }}
       onClick={handleCardClick}
+      onKeyDown={handleKeyDown}
+      tabIndex={0}
+      role="button"
+      aria-label={`View details for ${match.home_team} vs ${match.away_team}`}
     >
       <div className="card-body">
         <article aria-label={`Match: ${match.home_team} vs ${match.away_team}`}>
@@ -273,7 +291,7 @@ function MatchCard({ match }: MatchCardProps) {
                     {match.odds["1"].toFixed(2)}
                   </strong>
                 </div>
-                {match.sport !== "tennis" && (
+                {match.sport !== "tennis" && match.odds.X != null && (
                   <div className="text-center">
                     <small className="text-muted d-block">Draw</small>
                     <strong aria-label={`Draw odds: ${match.odds.X}`}>

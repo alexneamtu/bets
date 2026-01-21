@@ -11,6 +11,7 @@ import HomePage from "./pages/HomePage";
 import TrackRecordPage from "./pages/TrackRecordPage";
 import MatchExplorer from "./pages/MatchExplorer";
 import MatchResearch from "./pages/MatchResearch";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { setTokenGetter } from "./services/api";
 import { ScraperProvider } from "./contexts/ScraperContext";
 import { useScraper } from "./contexts/useScraper";
@@ -78,12 +79,14 @@ function AppContent() {
   return (
     <ScraperProvider onScraperComplete={handleScraperComplete}>
       <Navbar />
-      <Routes>
-        <Route path="/" element={<HomePage key={refreshKey} />} />
-        <Route path="/track-record" element={<TrackRecordPage />} />
-        <Route path="/matches" element={<MatchExplorer />} />
-        <Route path="/match/:matchId" element={<MatchResearch />} />
-      </Routes>
+      <ErrorBoundary>
+        <Routes>
+          <Route path="/" element={<HomePage key={refreshKey} />} />
+          <Route path="/track-record" element={<TrackRecordPage />} />
+          <Route path="/matches" element={<MatchExplorer />} />
+          <Route path="/match/:matchId" element={<MatchResearch />} />
+        </Routes>
+      </ErrorBoundary>
     </ScraperProvider>
   );
 }

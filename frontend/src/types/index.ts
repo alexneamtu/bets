@@ -1,7 +1,7 @@
 // Match and Odds types
 export interface Odds {
   "1": number;
-  X: number;
+  X?: number; // Optional for tennis matches (no draw)
   "2": number;
 }
 
@@ -51,9 +51,15 @@ export interface MatchResult {
   status: string;
 }
 
+export interface Sentiment {
+  score: number;
+  interpretation: "positive" | "neutral" | "negative";
+}
+
 export interface AnalysisResult {
   match_id: number;
   prediction: Prediction;
+  sentiment: Sentiment;
   recommendation: Recommendation;
   result?: MatchResult;
 }
@@ -181,6 +187,8 @@ export interface DailyPickSelection {
 }
 
 export interface DailyPickTicket {
+  ticket_type?: string;
+  description?: string;
   selections: DailyPickSelection[];
   combined_odds: number;
   stake: number;

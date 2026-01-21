@@ -13,7 +13,9 @@ import type {
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api";
-const API_TIMEOUT = Number(import.meta.env.VITE_API_TIMEOUT) || 10000;
+const API_TIMEOUT = Number(import.meta.env.VITE_API_TIMEOUT) || 30000;
+// Longer timeout for analysis requests (model predictions take longer)
+const ANALYSIS_TIMEOUT = 60000;
 
 type TokenGetter = () => Promise<string | null>;
 let getToken: TokenGetter | null = null;
@@ -74,7 +76,11 @@ export const fetchMatch = async (matchId: number): Promise<Match> => {
 export const analyzeMatch = async (
   matchId: number,
 ): Promise<AnalysisResult> => {
-  const response = await api.post<AnalysisResult>(`/analyze/${matchId}`);
+  const response = await api.post<AnalysisResult>(
+    `/analyze/${matchId}`,
+    null,
+    { timeout: ANALYSIS_TIMEOUT }
+  );
   return response.data;
 };
 
