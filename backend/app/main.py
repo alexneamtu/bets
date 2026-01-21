@@ -391,7 +391,7 @@ async def get_all_matches(
 
         # Filter by status if specified
         if status and status != "all":
-            now = datetime.utcnow()
+            now = datetime.now()  # Use local time since kickoffs are stored in local time
             if status == "upcoming":
                 matches = [
                     m
