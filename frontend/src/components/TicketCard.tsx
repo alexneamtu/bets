@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import type { DailyPickTicket } from "../types";
 
 interface TicketCardProps {
@@ -81,7 +82,13 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
             >
               <div>
                 <div className="fw-semibold">
-                  {sel.home_team} vs {sel.away_team}
+                  {sel.match_id ? (
+                    <Link to={`/match/${sel.match_id}`} className="text-decoration-none text-dark">
+                      {sel.home_team} vs {sel.away_team}
+                    </Link>
+                  ) : (
+                    <>{sel.home_team} vs {sel.away_team}</>
+                  )}
                 </div>
                 <small className="text-muted">
                   {BET_CODE_LABELS[sel.bet_code] || sel.bet_code} @ {sel.odds.toFixed(2)}
