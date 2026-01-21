@@ -51,24 +51,6 @@ function MatchExplorer() {
   });
   const checkerPollInterval = useRef<number | null>(null);
 
-  // Helper to determine match status from kickoff time
-  const getMatchStatusFromKickoff = (kickoff: string): StatusFilter => {
-    try {
-      let kickoffStr = kickoff;
-      if (kickoffStr.endsWith("Z")) kickoffStr = kickoffStr.slice(0, -1);
-      const kickoffTime = new Date(kickoffStr);
-      const now = new Date();
-      const timeDiff = now.getTime() - kickoffTime.getTime();
-      const hoursPassed = timeDiff / (1000 * 60 * 60);
-
-      if (timeDiff < 0) return "upcoming";
-      if (hoursPassed < 3) return "live";
-      return "completed";
-    } catch {
-      return "upcoming";
-    }
-  };
-
   const loadMatches = useCallback(async () => {
     setLoading(true);
     setError(null);
