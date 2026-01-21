@@ -28,17 +28,17 @@ export function formatDateShort(kickoff: string): string {
 }
 
 /**
- * Format date for display (shorter version with day name)
+ * Format date for display as DD.MM.YYYY HH:MM
  */
 export function formatDateDisplay(kickoff: string): string {
   try {
     const date = parseKickoff(kickoff);
     const day = date.getDate().toString().padStart(2, "0");
     const month = (date.getMonth() + 1).toString().padStart(2, "0");
+    const year = date.getFullYear();
     const hours = date.getHours().toString().padStart(2, "0");
     const minutes = date.getMinutes().toString().padStart(2, "0");
-    const dayName = date.toLocaleDateString("en-US", { weekday: "short" });
-    return `${dayName} ${day}.${month} ${hours}:${minutes}`;
+    return `${day}.${month}.${year} ${hours}:${minutes}`;
   } catch {
     return kickoff;
   }
@@ -71,8 +71,7 @@ export function formatDateOnly(dateStr: string): string {
     const day = date.getDate().toString().padStart(2, "0");
     const month = (date.getMonth() + 1).toString().padStart(2, "0");
     const year = date.getFullYear();
-    const dayName = date.toLocaleDateString("en-US", { weekday: "short" });
-    return `${dayName} ${day}.${month}.${year}`;
+    return `${day}.${month}.${year}`;
   } catch {
     return dateStr;
   }
