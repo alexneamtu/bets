@@ -966,7 +966,7 @@ async def get_ticket_results_history(
 # Daily Picks Endpoints
 async def _enrich_picks_with_match_data(picks_data: Dict[str, Any]) -> Dict[str, Any]:
     """Enrich pick selections with match kickoff data and results."""
-    from app.repositories.analysis_repository import get_analysis_by_match_id
+    from app.repositories.recommendation_repository import get_result_by_teams
 
     try:
         matches = await get_matches()
@@ -984,13 +984,15 @@ async def _enrich_picks_with_match_data(picks_data: Dict[str, Any]) -> Dict[str,
                             sel["sport"] = match.sport
 
                     # Get match result and calculate if bet won
-                    if match_id:
+                    home_team = sel.get("home_team")
+                    away_team = sel.get("away_team")
+                    if home_team and away_team:
                         try:
                             async with get_session() as session:
-                                analysis = await get_analysis_by_match_id(session, match_id)
-                                if analysis and analysis.home_score is not None:
-                                    home_score = analysis.home_score
-                                    away_score = analysis.away_score
+                                result = await get_result_by_teams(session, home_team, away_team)
+                                if result and result.get("home_score") is not None:
+                                    home_score = result["home_score"]
+                                    away_score = result["away_score"]
                                     bet_code = sel.get("bet_code", "")
 
                                     # Determine if bet won
@@ -1012,7 +1014,7 @@ async def _enrich_picks_with_match_data(picks_data: Dict[str, Any]) -> Dict[str,
                                     sel["home_score"] = home_score
                                     sel["away_score"] = away_score
                         except Exception as e:
-                            logger.debug(f"Could not get result for match {match_id}: {e}")
+                            logger.debug(f"Could not get result for {home_team} vs {away_team}: {e}")
     except Exception as e:
         logger.warning(f"Failed to enrich picks with match data: {e}")
 
