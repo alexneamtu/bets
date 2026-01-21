@@ -25,8 +25,11 @@ from app.services.telegram_service import get_telegram_service
 
 logger = logging.getLogger(__name__)
 
-# Free football results API (football-data.org free tier)
+# Free football results API (football-data.org free tier - limited to major leagues)
 FOOTBALL_DATA_URL = "https://api.football-data.org/v4/matches"
+
+# TheSportsDB API (free, covers more leagues including Romanian)
+THESPORTSDB_URL = "https://www.thesportsdb.com/api/v1/json/3/eventsday.php"
 
 # ESPN API for tennis results (free, no key required)
 ESPN_TENNIS_ATP_URL = "https://site.api.espn.com/apis/site/v2/sports/tennis/atp/scoreboard"
@@ -96,7 +99,14 @@ async def fetch_match_result(
     away_team: str,
     match_date: date,
 ) -> Optional[dict[str, Any]]:
-    """Fetch match result from football-data.org API."""
+    """Fetch match result from football-data.org API.
+
+    Searches ±1 day to handle timezone differences.
+    """
+    # Search range: day before to day after (handles timezone issues)
+    date_from = match_date - timedelta(days=1)
+    date_to = match_date + timedelta(days=1)
+
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             headers: dict[str, str] = {}
@@ -106,21 +116,24 @@ async def fetch_match_result(
             response = await client.get(
                 FOOTBALL_DATA_URL,
                 params={
-                    "dateFrom": match_date.isoformat(),
-                    "dateTo": match_date.isoformat(),
+                    "dateFrom": date_from.isoformat(),
+                    "dateTo": date_to.isoformat(),
                 },
                 headers=headers,
             )
 
             if response.status_code != 200:
-                logger.warning(f"Football data API returned {response.status_code}")
+                logger.warning(
+                    f"Football data API returned {response.status_code}: {response.text[:200]}"
+                )
                 return None
 
             data = response.json()
             matches = data.get("matches", [])
 
             logger.info(
-                f"Searching for {home_team} vs {away_team} on {match_date}, found {len(matches)} matches"
+                f"Searching for {home_team} vs {away_team} around {match_date}, "
+                f"found {len(matches)} matches in range {date_from} to {date_to}"
             )
 
             # Try to find matching match
@@ -140,10 +153,83 @@ async def fetch_match_result(
                         "status": match.get("status"),
                     }
 
-            logger.warning(f"No match found for {home_team} vs {away_team} on {match_date}")
+            logger.info(f"No match found in football-data.org for {home_team} vs {away_team}")
 
     except Exception as e:
-        logger.error(f"Error fetching match result: {e}")
+        logger.error(f"Error fetching match result from football-data.org: {e}")
+
+    # Fallback to TheSportsDB (covers more leagues)
+    result = await _fetch_match_result_thesportsdb(home_team, away_team, match_date)
+    if result:
+        return result
+
+    logger.warning(f"No match found for {home_team} vs {away_team} around {match_date}")
+    return None
+
+
+async def _fetch_match_result_thesportsdb(
+    home_team: str,
+    away_team: str,
+    match_date: date,
+) -> Optional[dict[str, Any]]:
+    """Fetch match result from TheSportsDB API (fallback for leagues not in football-data.org)."""
+    # Try multiple dates
+    dates_to_try = [
+        match_date,
+        match_date - timedelta(days=1),
+        match_date + timedelta(days=1),
+    ]
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        for try_date in dates_to_try:
+            try:
+                response = await client.get(
+                    THESPORTSDB_URL,
+                    params={
+                        "d": try_date.strftime("%Y-%m-%d"),
+                        "s": "Soccer",
+                    },
+                )
+
+                if response.status_code != 200:
+                    continue
+
+                data = response.json()
+                events = data.get("events") or []
+
+                for event in events:
+                    event_home = event.get("strHomeTeam", "")
+                    event_away = event.get("strAwayTeam", "")
+
+                    # Check if teams match
+                    home_matches = (
+                        home_team.lower() in event_home.lower()
+                        or event_home.lower() in home_team.lower()
+                    )
+                    away_matches = (
+                        away_team.lower() in event_away.lower()
+                        or event_away.lower() in away_team.lower()
+                    )
+
+                    if home_matches and away_matches:
+                        home_score = event.get("intHomeScore")
+                        away_score = event.get("intAwayScore")
+
+                        # Check if match is finished (has scores)
+                        if home_score is not None and away_score is not None:
+                            logger.info(
+                                f"Found match in TheSportsDB: {event_home} vs {event_away} "
+                                f"- {home_score}-{away_score}"
+                            )
+                            return {
+                                "home_score": int(home_score),
+                                "away_score": int(away_score),
+                                "status": "FINISHED",
+                            }
+
+            except Exception as e:
+                logger.error(f"Error fetching from TheSportsDB for {try_date}: {e}")
+                continue
 
     return None
 
@@ -153,7 +239,32 @@ async def fetch_tennis_result(
     player2: str,
     match_date: date,
 ) -> Optional[dict[str, Any]]:
-    """Fetch tennis match result from ESPN API (tries both ATP and WTA)."""
+    """Fetch tennis match result from ESPN API (tries both ATP and WTA).
+
+    Searches ±1 day to handle timezone differences.
+    """
+    # Try multiple dates to handle timezone issues
+    dates_to_try = [
+        match_date,
+        match_date - timedelta(days=1),
+        match_date + timedelta(days=1),
+    ]
+
+    for try_date in dates_to_try:
+        result = await _fetch_tennis_result_for_date(player1, player2, try_date)
+        if result:
+            return result
+
+    logger.warning(f"No tennis match found for {player1} vs {player2} around {match_date}")
+    return None
+
+
+async def _fetch_tennis_result_for_date(
+    player1: str,
+    player2: str,
+    match_date: date,
+) -> Optional[dict[str, Any]]:
+    """Fetch tennis match result for a specific date."""
     date_str = match_date.strftime("%Y%m%d")
 
     async with httpx.AsyncClient(timeout=10.0) as client:
@@ -260,7 +371,6 @@ async def fetch_tennis_result(
                 logger.error(f"Error fetching tennis result from {tour_url}: {e}")
                 continue
 
-    logger.warning(f"No tennis match found for {player1} vs {player2} on {match_date}")
     return None
 
 
