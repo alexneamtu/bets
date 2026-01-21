@@ -358,10 +358,10 @@ async def get_all_matches(
     - sport: Filter by sport type (football, tennis, or all/none for both)
     - status: Filter by status (upcoming, live, completed, or all)
     """
-    from datetime import datetime, timedelta
+    from datetime import datetime
 
     # Match duration estimate (3 hours covers football 90min + halftime + extra time + tennis matches)
-    MATCH_DURATION_HOURS = 3
+    match_duration_hours = 3
 
     def parse_kickoff(kickoff_str: str) -> datetime | None:
         """Parse kickoff string to datetime."""
@@ -378,7 +378,7 @@ async def get_all_matches(
         if kickoff > now:
             return "upcoming"
         hours_since_kickoff = (now - kickoff).total_seconds() / 3600
-        if hours_since_kickoff < MATCH_DURATION_HOURS:
+        if hours_since_kickoff < match_duration_hours:
             return "live"
         return "completed"
 
