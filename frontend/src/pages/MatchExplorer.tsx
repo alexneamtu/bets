@@ -28,6 +28,7 @@ function MatchExplorer() {
   const [error, setError] = useState<string | null>(null);
   const [sportFilter, setSportFilter] = useState<SportFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
 
   // Results checker state
   const [checkerState, setCheckerState] = useState({
@@ -154,6 +155,16 @@ function MatchExplorer() {
 
         {/* Filters */}
         <div className="d-flex gap-3 align-items-center flex-wrap">
+          {/* Search */}
+          <input
+            type="text"
+            className="form-control"
+            placeholder="Search team or player..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            style={{ maxWidth: "220px" }}
+          />
+
           {/* Sport Filter */}
           <div className="btn-group" role="group" aria-label="Sport filter">
             {(["all", "football", "tennis"] as SportFilter[]).map((sport) => (
@@ -283,17 +294,41 @@ function MatchExplorer() {
           </p>
         </div>
       ) : (
-        <div className="matches-list">
-          <div className="d-flex justify-content-between align-items-center mb-3">
-            <h4>Available Matches ({matches.length})</h4>
-            <small className="text-muted">
-              Click &quot;Analyze&quot; to see predictions and recommendations
-            </small>
-          </div>
-          {matches.map((match) => (
-            <MatchCard key={match.id} match={match} />
-          ))}
-        </div>
+        (() => {
+          const filteredMatches = searchQuery.trim()
+            ? matches.filter((match) => {
+                const query = searchQuery.toLowerCase();
+                return (
+                  match.home_team.toLowerCase().includes(query) ||
+                  match.away_team.toLowerCase().includes(query)
+                );
+              })
+            : matches;
+
+          return (
+            <div className="matches-list">
+              <div className="d-flex justify-content-between align-items-center mb-3">
+                <h4>
+                  {searchQuery.trim()
+                    ? `Matches for "${searchQuery}" (${filteredMatches.length})`
+                    : `Available Matches (${matches.length})`}
+                </h4>
+                <small className="text-muted">
+                  Click &quot;Analyze&quot; to see predictions and recommendations
+                </small>
+              </div>
+              {filteredMatches.length === 0 ? (
+                <div className="alert alert-warning">
+                  No matches found for &quot;{searchQuery}&quot;. Try a different search term.
+                </div>
+              ) : (
+                filteredMatches.map((match) => (
+                  <MatchCard key={match.id} match={match} />
+                ))
+              )}
+            </div>
+          );
+        })()
       )}
 
       {/* Footer */}
