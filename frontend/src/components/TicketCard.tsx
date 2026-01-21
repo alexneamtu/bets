@@ -64,16 +64,23 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
   const effectiveStake = customStake ?? ticket.stake;
   const effectivePotentialWin = effectiveStake * ticket.combined_odds;
 
-  const getStatusBadge = () => {
+  // Get card styling based on result
+  const getCardStyle = (): { bg: string; headerBg: string; icon: string } => {
     switch (ticket.result) {
       case "won":
-        return <span className="badge bg-success">Won</span>;
+        return { bg: "rgba(25, 135, 84, 0.08)", headerBg: "bg-success", icon: "✓" };
       case "lost":
-        return <span className="badge bg-danger">Lost</span>;
+        return { bg: "rgba(220, 53, 69, 0.08)", headerBg: "bg-danger", icon: "✗" };
       default:
-        return <span className="badge bg-warning text-dark">Pending</span>;
+        return {
+          bg: "transparent",
+          headerBg: variant === "primary" ? "bg-primary" : "bg-secondary",
+          icon: "⏳"
+        };
     }
   };
+
+  const cardStyle = getCardStyle();
 
   const getPnlDisplay = () => {
     if (ticket.result === "pending" || ticket.pnl === undefined) {
@@ -88,15 +95,11 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
     );
   };
 
-  const headerClass = variant === "primary" ? "bg-primary text-white" : "bg-secondary text-white";
-
   if (ticket.selections.length === 0) {
     return (
       <div className="card shadow-sm h-100">
-        <div className={`card-header ${headerClass}`}>
-          <div className="d-flex justify-content-between align-items-center">
-            <strong>{title}</strong>
-          </div>
+        <div className={`card-header ${cardStyle.headerBg} text-white`}>
+          <strong>{title}</strong>
         </div>
         <div className="card-body text-center text-muted">
           <p className="mb-0">No picks available</p>
@@ -106,11 +109,11 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
   }
 
   return (
-    <div className="card shadow-sm h-100">
-      <div className={`card-header ${headerClass}`}>
+    <div className="card shadow-sm h-100" style={{ backgroundColor: cardStyle.bg }}>
+      <div className={`card-header ${cardStyle.headerBg} text-white`}>
         <div className="d-flex justify-content-between align-items-center">
           <strong>{title}</strong>
-          {getStatusBadge()}
+          <span>{cardStyle.icon}</span>
         </div>
       </div>
 
@@ -124,10 +127,7 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
             return (
               <div
                 key={idx}
-                className={`d-flex justify-content-between align-items-center py-2 border-bottom border-start border-3 ps-2 ${
-                  statusInfo.status === "live" ? "border-danger" :
-                  statusInfo.status === "completed" ? "border-secondary" : "border-primary"
-                }`}
+                className="d-flex justify-content-between align-items-center py-2 border-bottom"
               >
                 <div>
                   <div className="fw-semibold">

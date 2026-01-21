@@ -16,12 +16,12 @@ const SPORT_ICONS: Record<string, string> = {
 
 type MatchStatus = "upcoming" | "live" | "completed" | "canceled" | "postponed";
 
-const STATUS_CONFIG: Record<MatchStatus, { icon: string; label: string; badgeClass: string; borderClass: string }> = {
-  upcoming: { icon: "🕐", label: "Upcoming", badgeClass: "bg-primary", borderClass: "border-primary" },
-  live: { icon: "🔴", label: "Live", badgeClass: "bg-danger", borderClass: "border-danger" },
-  completed: { icon: "✓", label: "Completed", badgeClass: "bg-secondary", borderClass: "border-secondary" },
-  canceled: { icon: "✗", label: "Canceled", badgeClass: "bg-dark", borderClass: "border-dark" },
-  postponed: { icon: "⏸", label: "Postponed", badgeClass: "bg-warning text-dark", borderClass: "border-warning" },
+const STATUS_CONFIG: Record<MatchStatus, { icon: string; label: string; badgeClass: string }> = {
+  upcoming: { icon: "🕐", label: "Upcoming", badgeClass: "bg-primary" },
+  live: { icon: "🔴", label: "Live", badgeClass: "bg-danger" },
+  completed: { icon: "✓", label: "Completed", badgeClass: "bg-secondary" },
+  canceled: { icon: "✗", label: "Canceled", badgeClass: "bg-dark" },
+  postponed: { icon: "⏸", label: "Postponed", badgeClass: "bg-warning text-dark" },
 };
 
 // Cache analysis results in localStorage
@@ -207,7 +207,7 @@ function MatchCard({ match }: MatchCardProps) {
 
   return (
     <div
-      className={`card mb-3 shadow-sm border-start border-4 ${statusConfig.borderClass}`}
+      className="card mb-3 shadow-sm"
       style={{ cursor: "pointer" }}
       onClick={handleCardClick}
     >

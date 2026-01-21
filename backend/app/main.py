@@ -341,12 +341,14 @@ async def get_single_match(
 
 
 @app.get("/api/matches", response_model=MatchesResponse)
-@limiter.limit("10/minute")
+@limiter.limit("30/minute")
 async def get_all_matches(
     request: Request,
     _user: Dict[str, Any] = Depends(get_current_user),
     sport: str | None = Query(None, description="Filter by sport: football, tennis, or all"),
-    status: str | None = Query(None, description="Filter by status: upcoming, completed, or all"),
+    status: str | None = Query(
+        None, description="Filter by status: upcoming, live, completed, or all"
+    ),
 ) -> MatchesResponse:
     """
     Fetch all available matches with odds from Superbet.ro
@@ -354,9 +356,12 @@ async def get_all_matches(
 
     Query params:
     - sport: Filter by sport type (football, tennis, or all/none for both)
-    - status: Filter by status (upcoming = not started, completed = kickoff passed)
+    - status: Filter by status (upcoming, live, completed, or all)
     """
-    from datetime import datetime
+    from datetime import datetime, timedelta
+
+    # Match duration estimate (3 hours covers football 90min + halftime + extra time + tennis matches)
+    MATCH_DURATION_HOURS = 3
 
     def parse_kickoff(kickoff_str: str) -> datetime | None:
         """Parse kickoff string to datetime."""
@@ -367,6 +372,15 @@ async def get_all_matches(
             return datetime.fromisoformat(kickoff_str)
         except (ValueError, TypeError):
             return None
+
+    def get_match_status(kickoff: datetime, now: datetime) -> str:
+        """Determine match status based on kickoff time."""
+        if kickoff > now:
+            return "upcoming"
+        hours_since_kickoff = (now - kickoff).total_seconds() / 3600
+        if hours_since_kickoff < MATCH_DURATION_HOURS:
+            return "live"
+        return "completed"
 
     try:
         matches = await get_matches()
@@ -382,13 +396,25 @@ async def get_all_matches(
                 matches = [
                     m
                     for m in matches
-                    if m.kickoff and (ko := parse_kickoff(m.kickoff)) and ko > now
+                    if m.kickoff
+                    and (ko := parse_kickoff(m.kickoff))
+                    and get_match_status(ko, now) == "upcoming"
+                ]
+            elif status == "live":
+                matches = [
+                    m
+                    for m in matches
+                    if m.kickoff
+                    and (ko := parse_kickoff(m.kickoff))
+                    and get_match_status(ko, now) == "live"
                 ]
             elif status == "completed":
                 matches = [
                     m
                     for m in matches
-                    if m.kickoff and (ko := parse_kickoff(m.kickoff)) and ko <= now
+                    if m.kickoff
+                    and (ko := parse_kickoff(m.kickoff))
+                    and get_match_status(ko, now) == "completed"
                 ]
 
         logger.info(
@@ -670,7 +696,7 @@ def _generate_ticket_recommendations(
 
 
 @app.get("/api/matches/value", response_model=ValueBetsResponse, tags=["Matches"])
-@limiter.limit("10/minute")
+@limiter.limit("30/minute")
 async def get_value_bets(
     request: Request,
     _user: Dict[str, Any] = Depends(get_current_user),

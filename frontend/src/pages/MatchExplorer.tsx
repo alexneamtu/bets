@@ -73,17 +73,16 @@ function MatchExplorer() {
     setLoading(true);
     setError(null);
     try {
-      // For live/canceled/postponed, fetch all and filter client-side
-      const backendFilter = ["all", "live", "canceled", "postponed"].includes(statusFilter)
+      // Backend now supports: all, upcoming, live, completed
+      // Canceled/postponed need client-side filtering
+      const backendFilter = ["canceled", "postponed"].includes(statusFilter)
         ? "all"
         : statusFilter;
 
       let data = await fetchMatches(sportFilter, backendFilter);
 
-      // Client-side filtering for statuses not handled by backend
-      if (statusFilter === "live") {
-        data = data.filter(m => getMatchStatusFromKickoff(m.kickoff) === "live");
-      } else if (statusFilter === "canceled") {
+      // Client-side filtering for canceled/postponed (based on match.status field)
+      if (statusFilter === "canceled") {
         data = data.filter(m => m.status === "canceled");
       } else if (statusFilter === "postponed") {
         data = data.filter(m => m.status === "postponed");
