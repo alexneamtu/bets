@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { fetchMatchResearch, fetchMatches, analyzeMatch } from "../services/api";
+import { fetchMatchResearch, fetchMatch, analyzeMatch } from "../services/api";
 import type { Match, MatchResearch as MatchResearchType, AnalysisResult } from "../types";
 
 function MatchResearchPage() {
@@ -23,24 +23,21 @@ function MatchResearchPage() {
       try {
         const id = parseInt(matchId, 10);
 
-        // Fetch matches first (required)
-        const matches = await fetchMatches();
-        const foundMatch = matches.find((m) => m.id === id);
+        // Fetch match, research, and analysis in parallel
+        const [matchResult, researchResult, analysisResult] = await Promise.allSettled([
+          fetchMatch(id),
+          fetchMatchResearch(id),
+          analyzeMatch(id),
+        ]);
 
-        if (!foundMatch) {
+        if (matchResult.status === "rejected") {
           setError("Match not found");
           setLoading(false);
           return;
         }
 
-        setMatch(foundMatch);
+        setMatch(matchResult.value);
         setLoading(false);
-
-        // Load research and analysis in parallel (optional - don't block on failure)
-        const [researchResult, analysisResult] = await Promise.allSettled([
-          fetchMatchResearch(id),
-          analyzeMatch(id),
-        ]);
 
         if (researchResult.status === "fulfilled") {
           setResearch(researchResult.value);
@@ -105,6 +102,18 @@ function MatchResearchPage() {
             {match.home_team} vs {match.away_team}
           </h2>
           <p className="text-muted">{match.kickoff} | {match.league}</p>
+
+          {/* Show Final Result if available */}
+          {analysis?.result && (
+            <div className="mt-3">
+              <div className="badge bg-dark fs-3 px-4 py-2">
+                {analysis.result.home_score} - {analysis.result.away_score}
+              </div>
+              <p className="text-success mt-2 mb-0">
+                <strong>Final Result</strong>
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
@@ -144,6 +153,26 @@ function MatchResearchPage() {
                   <strong>Value: +{analysis.recommendation.edge_percentage.toFixed(1)}% {analysis.recommendation.outcome}</strong>
                 </p>
               )}
+              {/* Show bet outcome if result is available */}
+              {analysis?.result && analysis.recommendation.ev > 0 && (() => {
+                const homeWon = analysis.result.home_score > analysis.result.away_score;
+                const awayWon = analysis.result.away_score > analysis.result.home_score;
+                const draw = analysis.result.home_score === analysis.result.away_score;
+                const recommendedOutcome = analysis.recommendation.outcome;
+
+                let betWon = false;
+                if (recommendedOutcome === "Home Win" && homeWon) betWon = true;
+                if (recommendedOutcome === "Away Win" && awayWon) betWon = true;
+                if (recommendedOutcome === "Draw" && draw) betWon = true;
+                if (recommendedOutcome === "Player 1" && homeWon) betWon = true;
+                if (recommendedOutcome === "Player 2" && awayWon) betWon = true;
+
+                return (
+                  <div className={`mt-2 p-2 rounded ${betWon ? "bg-success" : "bg-danger"} text-white`}>
+                    <strong>{betWon ? "✓ BET WON" : "✗ BET LOST"}</strong>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>

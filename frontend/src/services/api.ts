@@ -66,6 +66,11 @@ export const fetchMatches = async (sport?: string, status?: string): Promise<Mat
   return response.data.matches;
 };
 
+export const fetchMatch = async (matchId: number): Promise<Match> => {
+  const response = await api.get<Match>(`/matches/${matchId}`);
+  return response.data;
+};
+
 export const analyzeMatch = async (
   matchId: number,
 ): Promise<AnalysisResult> => {
@@ -172,6 +177,25 @@ export const fetchRecentPicks = async (limit = 7): Promise<RecentPicksResponse> 
 
 export const fetchTrackRecord = async (): Promise<TrackRecordResponse> => {
   const response = await api.get<TrackRecordResponse>("/track-record");
+  return response.data;
+};
+
+export interface MarkPlacedResponse {
+  date: string;
+  ticket_type: string;
+  placed: boolean;
+  best_bet_placed: boolean;
+  alt_placed: boolean;
+}
+
+export const markPickAsPlaced = async (
+  date: string,
+  ticketType: "best_bet" | "alt",
+  placed: boolean = true
+): Promise<MarkPlacedResponse> => {
+  const response = await api.patch<MarkPlacedResponse>(
+    `/daily-picks/${date}/placed?ticket_type=${ticketType}&placed=${placed}`
+  );
   return response.data;
 };
 

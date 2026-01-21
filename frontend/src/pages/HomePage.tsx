@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import TicketCard from "../components/TicketCard";
-import { fetchTodaysPicks, fetchRecentPicks } from "../services/api";
+import { fetchTodaysPicks, fetchRecentPicks, markPickAsPlaced } from "../services/api";
 import type { DailyPickResponse, RecentPicksResponse } from "../types";
 
 function HomePage() {
@@ -9,6 +9,8 @@ function HomePage() {
   const [recentPicks, setRecentPicks] = useState<RecentPicksResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [markingBestBet, setMarkingBestBet] = useState(false);
+  const [markingAlt, setMarkingAlt] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -49,6 +51,38 @@ function HomePage() {
   const getWeeklyPnlSign = () => {
     if (!recentPicks) return "";
     return recentPicks.this_week_pnl >= 0 ? "+" : "";
+  };
+
+  const handleMarkBestBetPlaced = async (placed: boolean) => {
+    if (!todaysPicks) return;
+    setMarkingBestBet(true);
+    try {
+      await markPickAsPlaced(todaysPicks.date, "best_bet", placed);
+      setTodaysPicks({
+        ...todaysPicks,
+        best_bet: { ...todaysPicks.best_bet, placed },
+      });
+    } catch (err) {
+      console.error("Failed to mark as placed:", err);
+    } finally {
+      setMarkingBestBet(false);
+    }
+  };
+
+  const handleMarkAltPlaced = async (placed: boolean) => {
+    if (!todaysPicks) return;
+    setMarkingAlt(true);
+    try {
+      await markPickAsPlaced(todaysPicks.date, "alt", placed);
+      setTodaysPicks({
+        ...todaysPicks,
+        alternative: { ...todaysPicks.alternative, placed },
+      });
+    } catch (err) {
+      console.error("Failed to mark as placed:", err);
+    } finally {
+      setMarkingAlt(false);
+    }
   };
 
   return (
@@ -118,6 +152,8 @@ function HomePage() {
                     ticket={todaysPicks.best_bet}
                     title="Best Bet"
                     variant="primary"
+                    onMarkPlaced={handleMarkBestBetPlaced}
+                    markingPlaced={markingBestBet}
                   />
                 </div>
                 <div className="col-md-6">
@@ -125,6 +161,8 @@ function HomePage() {
                     ticket={todaysPicks.alternative}
                     title="Alternative"
                     variant="secondary"
+                    onMarkPlaced={handleMarkAltPlaced}
+                    markingPlaced={markingAlt}
                   />
                 </div>
               </div>
@@ -209,7 +247,7 @@ function HomePage() {
                             >
                               {pick.best_bet.result}
                             </span>
-                            {pick.best_bet.pnl !== undefined && (
+                            {pick.best_bet.pnl != null && (
                               <small className="ms-2">
                                 {pick.best_bet.pnl >= 0 ? "+" : ""}
                                 {pick.best_bet.pnl.toFixed(2)}
@@ -228,7 +266,7 @@ function HomePage() {
                             >
                               {pick.alternative.result}
                             </span>
-                            {pick.alternative.pnl !== undefined && (
+                            {pick.alternative.pnl != null && (
                               <small className="ms-2">
                                 {pick.alternative.pnl >= 0 ? "+" : ""}
                                 {pick.alternative.pnl.toFixed(2)}

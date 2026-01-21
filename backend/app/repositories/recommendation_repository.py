@@ -134,6 +134,34 @@ async def get_recommendations(
     return list(result.scalars().all())
 
 
+async def get_result_by_teams(
+    session: AsyncSession,
+    home_team: str,
+    away_team: str,
+) -> Optional[dict[str, Any]]:
+    """Look up stored result for a match by team names."""
+    stmt = (
+        select(Recommendation)
+        .where(
+            Recommendation.home_team == home_team,
+            Recommendation.away_team == away_team,
+            Recommendation.home_score.isnot(None),
+            Recommendation.away_score.isnot(None),
+        )
+        .order_by(Recommendation.kickoff.desc())
+        .limit(1)
+    )
+    result = await session.execute(stmt)
+    rec = result.scalar_one_or_none()
+    if rec:
+        return {
+            "home_score": rec.home_score,
+            "away_score": rec.away_score,
+            "status": "FINISHED",
+        }
+    return None
+
+
 async def get_profit_summary(
     session: AsyncSession,
     start_date: Optional[date] = None,

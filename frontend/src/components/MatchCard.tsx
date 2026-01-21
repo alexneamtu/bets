@@ -49,31 +49,61 @@ function MatchCard({ match }: MatchCardProps) {
 
   const sportIcon = SPORT_ICONS[match.sport || "football"] || "🏆";
 
-  // Load cached analysis on mount
+  // Check if match is completed (kickoff has passed)
+  const isCompleted = (() => {
+    try {
+      let kickoffStr = match.kickoff;
+      if (kickoffStr.endsWith("Z")) kickoffStr = kickoffStr.slice(0, -1);
+      return new Date(kickoffStr) < new Date();
+    } catch {
+      return false;
+    }
+  })();
+
+  // Load cached analysis on mount, auto-fetch for completed matches
   useEffect(() => {
     const cached = getAnalysisFromCache(match.id);
-    if (cached) {
+
+    // For completed matches, re-fetch if cache doesn't have result
+    if (isCompleted && (!cached || !cached.result)) {
+      (async () => {
+        try {
+          const result = await analyzeMatch(match.id);
+          setAnalysis(result);
+          saveAnalysisToCache(match.id, result);
+        } catch (err) {
+          console.error("Failed to auto-fetch analysis:", err);
+          // Still use cached data if fetch fails
+          if (cached) setAnalysis(cached);
+        }
+      })();
+    } else if (cached) {
       setAnalysis(cached);
     }
-  }, [match.id]);
+  }, [match.id, isCompleted]);
 
-  const handleAnalyze = async (e: React.MouseEvent) => {
+  const handleAnalyze = async (e: React.MouseEvent, forceRefresh = false) => {
     e.stopPropagation();
 
-    // If showing analysis, hide it
-    if (showAnalysis) {
+    // If showing analysis and not forcing refresh, just toggle visibility
+    if (showAnalysis && !forceRefresh) {
       setShowAnalysis(false);
       return;
     }
 
-    // Always fetch fresh analysis (to get latest result for completed matches)
+    // If we have cached analysis and not forcing refresh, just show it
+    if (analysis && !forceRefresh && !showAnalysis) {
+      setShowAnalysis(true);
+      return;
+    }
+
+    // Fetch fresh analysis
     setLoading(true);
     setError(null);
     try {
       const result = await analyzeMatch(match.id);
       setAnalysis(result);
       setShowAnalysis(true);
-      // Save to cache for future use
       saveAnalysisToCache(match.id, result);
     } catch (err) {
       setError("Failed to analyze match. Please try again.");
@@ -81,6 +111,10 @@ function MatchCard({ match }: MatchCardProps) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleReanalyze = (e: React.MouseEvent) => {
+    handleAnalyze(e, true);
   };
 
   const formatKickoff = (kickoffStr: string): string => {
@@ -129,14 +163,24 @@ function MatchCard({ match }: MatchCardProps) {
         <article aria-label={`Match: ${match.home_team} vs ${match.away_team}`}>
           <header className="row align-items-center">
             <div className="col-md-5">
-              <h5 className="card-title mb-1">{match.home_team}</h5>
-              <small className="text-muted">vs</small>
-              <h5 className="card-title mt-1">{match.away_team}</h5>
+              <div className="d-flex align-items-center gap-2">
+                <h5 className="card-title mb-0">{match.home_team}</h5>
+                {/* Show score for completed matches */}
+                {analysis?.result && (
+                  <span className="badge bg-dark fs-6">
+                    {analysis.result.home_score} - {analysis.result.away_score}
+                  </span>
+                )}
+                <h5 className="card-title mb-0">{match.away_team}</h5>
+              </div>
               <small className="text-muted">
                 <time dateTime={match.kickoff}>
                   {formatKickoff(match.kickoff)}
                 </time>{" "}
                 • {sportIcon} {match.league}
+                {isCompleted && (
+                  <span className="badge bg-secondary ms-2">Completed</span>
+                )}
               </small>
             </div>
 
@@ -177,28 +221,39 @@ function MatchCard({ match }: MatchCardProps) {
                   </small>
                 </div>
               )}
-              <button
-                className={`btn btn-sm ${analysis ? "btn-outline-primary" : "btn-primary"}`}
-                onClick={handleAnalyze}
-                disabled={loading}
-                aria-label={`Analyze match between ${match.home_team} and ${match.away_team}`}
-              >
-                {loading ? (
-                  <>
-                    <span
-                      className="spinner-border spinner-border-sm me-2"
-                      role="status"
-                      aria-hidden="true"
-                    />
-                    <span className="visually-hidden">Analyzing...</span>
-                    Analyzing...
-                  </>
-                ) : analysis ? (
-                  showAnalysis ? "Hide" : "Details"
-                ) : (
-                  "Analyze"
+              <div className="btn-group">
+                <button
+                  className={`btn btn-sm ${analysis ? "btn-outline-primary" : "btn-primary"}`}
+                  onClick={handleAnalyze}
+                  disabled={loading}
+                  aria-label={`Analyze match between ${match.home_team} and ${match.away_team}`}
+                >
+                  {loading ? (
+                    <>
+                      <span
+                        className="spinner-border spinner-border-sm me-2"
+                        role="status"
+                        aria-hidden="true"
+                      />
+                      Analyzing...
+                    </>
+                  ) : analysis ? (
+                    showAnalysis ? "Hide" : "Details"
+                  ) : (
+                    "Analyze"
+                  )}
+                </button>
+                {analysis && (
+                  <button
+                    className="btn btn-sm btn-outline-secondary"
+                    onClick={handleReanalyze}
+                    disabled={loading}
+                    title="Re-analyze with fresh data"
+                  >
+                    ↻
+                  </button>
                 )}
-              </button>
+              </div>
             </div>
           </header>
 

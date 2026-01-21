@@ -167,6 +167,8 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
                         alt_selections=alternative["selections"],
                         alt_odds=alternative["combined_odds"],
                         alt_confidence=alternative.get("confidence", 0.0),
+                        best_bet_stake=best_bet.get("stake", 10.0),
+                        alt_stake=alternative.get("stake", 50.0),
                     )
                     logger.info("Saved daily picks to database successfully")
             except Exception as e:

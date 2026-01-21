@@ -28,6 +28,41 @@ logger = logging.getLogger(__name__)
 # Free football results API (football-data.org free tier)
 FOOTBALL_DATA_URL = "https://api.football-data.org/v4/matches"
 
+# ESPN API for tennis results (free, no key required)
+ESPN_TENNIS_ATP_URL = "https://site.api.espn.com/apis/site/v2/sports/tennis/atp/scoreboard"
+ESPN_TENNIS_WTA_URL = "https://site.api.espn.com/apis/site/v2/sports/tennis/wta/scoreboard"
+
+
+def _normalize_player_name(name: str) -> str:
+    """Normalize player name for matching (handle initials, accents, etc.)."""
+    import unicodedata
+
+    # Remove accents
+    normalized = unicodedata.normalize("NFKD", name)
+    normalized = "".join(c for c in normalized if not unicodedata.combining(c))
+
+    # Convert to lowercase and strip
+    normalized = normalized.lower().strip()
+
+    # Handle common patterns like "R.Nadal" -> "nadal" or "Rafael Nadal" -> "nadal"
+    parts = normalized.replace(".", " ").split()
+    # Return last name (usually the most distinctive part)
+    return parts[-1] if parts else normalized
+
+
+def _player_matches(search_term: str, player_name: str) -> bool:
+    """Check if search term matches player name."""
+    search_normalized = _normalize_player_name(search_term)
+    player_normalized = _normalize_player_name(player_name)
+
+    # Check if normalized names match or contain each other
+    if search_normalized == player_normalized:
+        return True
+    if search_normalized in player_normalized or player_normalized in search_normalized:
+        return True
+
+    return False
+
 
 def _team_matches(search_term: str, team_data: dict[str, Any]) -> bool:
     """Check if search term matches team name, shortName, or tla."""
@@ -110,6 +145,125 @@ async def fetch_match_result(
     except Exception as e:
         logger.error(f"Error fetching match result: {e}")
 
+    return None
+
+
+async def fetch_tennis_result(
+    player1: str,
+    player2: str,
+    match_date: date,
+) -> Optional[dict[str, Any]]:
+    """Fetch tennis match result from ESPN API (tries both ATP and WTA)."""
+    date_str = match_date.strftime("%Y%m%d")
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        # Try both ATP and WTA endpoints
+        for tour_url in [ESPN_TENNIS_ATP_URL, ESPN_TENNIS_WTA_URL]:
+            try:
+                response = await client.get(
+                    tour_url,
+                    params={"dates": date_str},
+                )
+
+                if response.status_code != 200:
+                    logger.warning(f"ESPN API returned {response.status_code} for {tour_url}")
+                    continue
+
+                data = response.json()
+                events = data.get("events") or []
+
+                # ESPN tennis has nested structure: events -> groupings -> competitions
+                all_competitions: list[dict[str, Any]] = []
+                for event in events:
+                    # Check groupings (contains men's/women's singles, doubles, etc.)
+                    groupings = event.get("groupings") or []
+                    for grouping in groupings:
+                        competitions = grouping.get("competitions") or []
+                        all_competitions.extend(competitions)
+
+                    # Also check direct competitions (some events use this)
+                    direct_comps = event.get("competitions") or []
+                    all_competitions.extend(direct_comps)
+
+                logger.info(
+                    f"Searching for {player1} vs {player2} on {match_date}, "
+                    f"found {len(all_competitions)} competitions from ESPN"
+                )
+
+                # Try to find matching match
+                for competition in all_competitions:
+                    competitors = competition.get("competitors", [])
+                    if len(competitors) < 2:
+                        continue
+
+                    # Get player names from athletes
+                    p1_data = competitors[0]
+                    p2_data = competitors[1]
+
+                    p1_athlete = p1_data.get("athlete", {})
+                    p2_athlete = p2_data.get("athlete", {})
+
+                    p1_name = p1_athlete.get("displayName") or p1_athlete.get("name", "")
+                    p2_name = p2_athlete.get("displayName") or p2_athlete.get("name", "")
+
+                    # Check if players match (in either order)
+                    players_match_order1 = (
+                        _player_matches(player1, p1_name)
+                        and _player_matches(player2, p2_name)
+                    )
+                    players_match_order2 = (
+                        _player_matches(player1, p2_name)
+                        and _player_matches(player2, p1_name)
+                    )
+
+                    if not (players_match_order1 or players_match_order2):
+                        continue
+
+                    # Check if match is finished
+                    status = competition.get("status", {}).get("type", {})
+                    status_name = status.get("name", "").upper()
+                    if "FINAL" not in status_name and "FINISHED" not in status_name:
+                        logger.info(f"Match found but not finished: {status_name}")
+                        continue
+
+                    # Determine winner from winner flag
+                    p1_won = p1_data.get("winner", False)
+                    p2_won = p2_data.get("winner", False)
+
+                    # Count sets from linescores
+                    p1_linescores = p1_data.get("linescores", [])
+                    p2_linescores = p2_data.get("linescores", [])
+
+                    p1_sets = sum(1 for ls in p1_linescores if ls.get("winner", False))
+                    p2_sets = sum(1 for ls in p2_linescores if ls.get("winner", False))
+
+                    # If no linescores, use winner flag (2-0 or 2-1 assumption)
+                    if p1_sets == 0 and p2_sets == 0:
+                        if p1_won:
+                            p1_sets, p2_sets = 2, 0
+                        elif p2_won:
+                            p1_sets, p2_sets = 0, 2
+
+                    # Swap if player order was reversed
+                    if players_match_order2:
+                        p1_sets, p2_sets = p2_sets, p1_sets
+
+                    logger.info(
+                        f"Found tennis match: {p1_name} vs {p2_name} "
+                        f"- {p1_sets}-{p2_sets} sets"
+                    )
+
+                    return {
+                        "home_score": p1_sets,
+                        "away_score": p2_sets,
+                        "status": "FINISHED",
+                    }
+
+            except Exception as e:
+                logger.error(f"Error fetching tennis result from {tour_url}: {e}")
+                continue
+
+    logger.warning(f"No tennis match found for {player1} vs {player2} on {match_date}")
     return None
 
 

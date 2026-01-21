@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import MatchCard from "../components/MatchCard";
 import MatchCardSkeleton from "../components/MatchCardSkeleton";
-import { fetchMatches } from "../services/api";
+import { fetchMatches, triggerResultsChecker, getJobStatus } from "../services/api";
+import { useScraper } from "../contexts/ScraperContext";
 import type { Match } from "../types";
 
 type SportFilter = "all" | "football" | "tennis";
@@ -21,11 +22,21 @@ const STATUS_LABELS: Record<StatusFilter, string> = {
 };
 
 function MatchExplorer() {
+  const { scraperState, startScraper } = useScraper();
   const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sportFilter, setSportFilter] = useState<SportFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+
+  // Results checker state
+  const [checkerState, setCheckerState] = useState({
+    isRunning: false,
+    progress: 0,
+    message: "",
+    jobId: null as string | null,
+  });
+  const checkerPollInterval = useRef<number | null>(null);
 
   const loadMatches = useCallback(async () => {
     setLoading(true);
@@ -44,6 +55,83 @@ function MatchExplorer() {
   useEffect(() => {
     loadMatches();
   }, [loadMatches]);
+
+  // Results checker polling
+  useEffect(() => {
+    if (checkerState.jobId && checkerState.isRunning) {
+      checkerPollInterval.current = window.setInterval(async () => {
+        try {
+          const status = await getJobStatus(checkerState.jobId!);
+          setCheckerState((prev) => ({
+            ...prev,
+            progress: status.progress,
+            message: status.message,
+          }));
+
+          if (status.status === "completed" || status.status === "failed") {
+            if (checkerPollInterval.current) {
+              clearInterval(checkerPollInterval.current);
+            }
+            setCheckerState({
+              isRunning: false,
+              progress: 0,
+              message: "",
+              jobId: null,
+            });
+            if (status.status === "completed") {
+              loadMatches();
+            }
+          }
+        } catch (err) {
+          console.error("Failed to poll checker status:", err);
+        }
+      }, 1000);
+    }
+
+    return () => {
+      if (checkerPollInterval.current) {
+        clearInterval(checkerPollInterval.current);
+      }
+    };
+  }, [checkerState.jobId, checkerState.isRunning, loadMatches]);
+
+  const startChecker = useCallback(async () => {
+    if (checkerState.isRunning) return;
+
+    setCheckerState({
+      isRunning: true,
+      progress: 0,
+      message: "Starting...",
+      jobId: null,
+    });
+
+    try {
+      const response = await triggerResultsChecker();
+      if (response.job_id) {
+        setCheckerState((prev) => ({
+          ...prev,
+          jobId: response.job_id!,
+        }));
+      } else {
+        setCheckerState({
+          isRunning: false,
+          progress: 0,
+          message: "",
+          jobId: null,
+        });
+        loadMatches();
+      }
+    } catch (err) {
+      setCheckerState({
+        isRunning: false,
+        progress: 0,
+        message: "",
+        jobId: null,
+      });
+      setError("Failed to start results checker.");
+      console.error(err);
+    }
+  }, [checkerState.isRunning, loadMatches]);
 
   return (
     <div className="container py-4">
@@ -108,7 +196,68 @@ function MatchExplorer() {
               "Refresh"
             )}
           </button>
+
+          <div className="btn-group">
+            <button
+              className="btn btn-outline-primary"
+              onClick={startScraper}
+              disabled={scraperState.isRunning}
+              title="Scrape latest odds from bookmakers"
+            >
+              {scraperState.isRunning ? (
+                <>
+                  <span className="spinner-border spinner-border-sm me-2" />
+                  {scraperState.progress}%
+                </>
+              ) : (
+                "Run Scraper"
+              )}
+            </button>
+            <button
+              className="btn btn-outline-success"
+              onClick={startChecker}
+              disabled={checkerState.isRunning}
+              title="Check results for completed matches"
+            >
+              {checkerState.isRunning ? (
+                <>
+                  <span className="spinner-border spinner-border-sm me-2" />
+                  {checkerState.progress}%
+                </>
+              ) : (
+                "Check Results"
+              )}
+            </button>
+          </div>
         </div>
+
+        {/* Progress bars */}
+        {(scraperState.isRunning || checkerState.isRunning) && (
+          <div className="mt-3" style={{ maxWidth: "300px" }}>
+            {scraperState.isRunning && (
+              <div className="mb-2">
+                <div className="progress" style={{ height: "8px" }}>
+                  <div
+                    className="progress-bar progress-bar-striped progress-bar-animated"
+                    style={{ width: `${scraperState.progress}%` }}
+                  />
+                </div>
+                <small className="text-muted">{scraperState.message}</small>
+              </div>
+            )}
+            {checkerState.isRunning && (
+              <div>
+                <div className="progress" style={{ height: "8px" }}>
+                  <div
+                    className="progress-bar progress-bar-striped progress-bar-animated bg-success"
+                    style={{ width: `${checkerState.progress}%` }}
+                  />
+                </div>
+                <small className="text-muted">{checkerState.message}</small>
+              </div>
+            )}
+          </div>
+        )}
       </header>
 
       {/* Error State */}

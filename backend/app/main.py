@@ -26,7 +26,7 @@ from app.auth import get_current_user
 from app.config import settings
 from app.db.session import get_session
 from app.jobs import schedule_daily_value_bets_job, schedule_results_checker_job
-from app.jobs.results_checker_job import fetch_match_result
+from app.jobs.results_checker_job import fetch_match_result, fetch_tennis_result
 from app.logging_config import setup_logging
 from app.middleware.validation import ValidationMiddleware
 from app.models.match import (
@@ -329,6 +329,17 @@ async def health_check() -> JSONResponse:
     return JSONResponse(content=health_status, status_code=200)
 
 
+@app.get("/api/matches/{match_id}", response_model=Match, tags=["Matches"])
+@limiter.limit("60/minute")
+async def get_single_match(
+    request: Request,
+    match_id: int = Path(..., ge=1, description="Match ID"),
+    _user: Dict[str, Any] = Depends(get_current_user),
+) -> Match:
+    """Get a single match by ID."""
+    return await get_match_by_id(match_id)
+
+
 @app.get("/api/matches", response_model=MatchesResponse)
 @limiter.limit("10/minute")
 async def get_all_matches(
@@ -498,24 +509,52 @@ async def analyze_match(
                     kickoff_str = kickoff_str[:-1]
                 kickoff_dt = datetime.fromisoformat(kickoff_str)
 
+                logger.info(f"Checking result for {match.home_team} vs {match.away_team}, kickoff={kickoff_dt}")
+
                 # If kickoff has passed, try to fetch result
                 if kickoff_dt < datetime.utcnow():
-                    result_data = await fetch_match_result(
-                        home_team=match.home_team,
-                        away_team=match.away_team,
-                        match_date=kickoff_dt.date(),
-                    )
-                    if result_data and result_data.get("status") == "FINISHED":
-                        home_score = result_data.get("home_score")
-                        away_score = result_data.get("away_score")
-                        if home_score is not None and away_score is not None:
+                    # First check if we have stored result in recommendations table
+                    from app.repositories.recommendation_repository import get_result_by_teams
+
+                    async with get_session() as session:
+                        stored_result = await get_result_by_teams(
+                            session, match.home_team, match.away_team
+                        )
+                        logger.info(f"Stored result lookup: {stored_result}")
+                        if stored_result:
                             match_result = MatchResult(
-                                home_score=home_score,
-                                away_score=away_score,
+                                home_score=stored_result["home_score"],
+                                away_score=stored_result["away_score"],
                                 status="FINISHED",
                             )
+                            logger.info(f"Using stored result: {match_result}")
+
+                    # If no stored result, try external API based on sport
+                    if not match_result:
+                        if is_tennis:
+                            result_data = await fetch_tennis_result(
+                                player1=match.home_team,
+                                player2=match.away_team,
+                                match_date=kickoff_dt.date(),
+                            )
+                        else:
+                            result_data = await fetch_match_result(
+                                home_team=match.home_team,
+                                away_team=match.away_team,
+                                match_date=kickoff_dt.date(),
+                            )
+                        if result_data and result_data.get("status") == "FINISHED":
+                            home_score = result_data.get("home_score")
+                            away_score = result_data.get("away_score")
+                            if home_score is not None and away_score is not None:
+                                match_result = MatchResult(
+                                    home_score=home_score,
+                                    away_score=away_score,
+                                    status="FINISHED",
+                                )
+                                logger.info(f"Using API result: {match_result}")
             except Exception as e:
-                logger.warning(f"Could not fetch match result: {e}")
+                logger.warning(f"Could not fetch match result: {e}", exc_info=True)
 
             return AnalysisResponse(
                 match_id=match_id,
@@ -955,6 +994,50 @@ async def get_recent_picks(
             "this_week_pnl": round(week_pnl, 2),
             "days_profitable": days_profitable,
             "total_days": len([p for p in week_picks if p.best_bet_result != "pending"]),
+        }
+
+
+@app.patch("/api/daily-picks/{pick_date}/placed", tags=["Daily Picks"])
+@limiter.limit("30/minute")
+async def mark_pick_as_placed(
+    request: Request,
+    pick_date: str = Path(..., description="Date in YYYY-MM-DD format"),
+    ticket_type: str = Query(..., description="'best_bet' or 'alt'"),
+    placed: bool = Query(True, description="Whether the bet was placed"),
+    _user: Dict[str, Any] = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Mark a daily pick as placed/not placed by the user."""
+    from datetime import date as date_type
+
+    from app.repositories.daily_pick_repository import get_daily_pick_by_date
+
+    if ticket_type not in ("best_bet", "alt"):
+        raise HTTPException(status_code=400, detail="ticket_type must be 'best_bet' or 'alt'")
+
+    try:
+        parsed_date = date_type.fromisoformat(pick_date)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid date format. Use YYYY-MM-DD")
+
+    async with get_session() as session:
+        pick = await get_daily_pick_by_date(session, parsed_date)
+        if not pick:
+            raise HTTPException(status_code=404, detail=f"No picks for date {pick_date}")
+
+        if ticket_type == "best_bet":
+            pick.best_bet_placed = placed
+        else:
+            pick.alt_placed = placed
+
+        await session.commit()
+        await session.refresh(pick)
+
+        return {
+            "date": pick_date,
+            "ticket_type": ticket_type,
+            "placed": placed,
+            "best_bet_placed": pick.best_bet_placed,
+            "alt_placed": pick.alt_placed,
         }
 
 

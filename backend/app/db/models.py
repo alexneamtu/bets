@@ -192,6 +192,7 @@ class DailyPick(Base):
     best_bet_confidence: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     best_bet_result: Mapped[str] = mapped_column(String(20), default="pending")
     best_bet_pnl: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    best_bet_placed: Mapped[bool] = mapped_column(Boolean, default=False)
 
     # Alternative ticket
     alt_selections: Mapped[str] = mapped_column(Text)  # JSON string
@@ -200,6 +201,7 @@ class DailyPick(Base):
     alt_confidence: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     alt_result: Mapped[str] = mapped_column(String(20), default="pending")
     alt_pnl: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    alt_placed: Mapped[bool] = mapped_column(Boolean, default=False)
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now)

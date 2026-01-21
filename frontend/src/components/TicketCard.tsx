@@ -1,9 +1,12 @@
+import { useState } from "react";
 import type { DailyPickTicket } from "../types";
 
 interface TicketCardProps {
   ticket: DailyPickTicket;
   title: string;
   variant?: "primary" | "secondary";
+  onMarkPlaced?: (placed: boolean) => void;
+  markingPlaced?: boolean;
 }
 
 const BET_CODE_LABELS: Record<string, string> = {
@@ -12,7 +15,12 @@ const BET_CODE_LABELS: Record<string, string> = {
   "2": "Away",
 };
 
-function TicketCard({ ticket, title, variant = "primary" }: TicketCardProps) {
+function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingPlaced }: TicketCardProps) {
+  const [customStake, setCustomStake] = useState<number | null>(null);
+
+  const effectiveStake = customStake ?? ticket.stake;
+  const effectivePotentialWin = effectiveStake * ticket.combined_odds;
+
   const getStatusBadge = () => {
     switch (ticket.result) {
       case "won":
@@ -94,11 +102,22 @@ function TicketCard({ ticket, title, variant = "primary" }: TicketCardProps) {
           </div>
           <div className="col-4">
             <small className="text-muted d-block">Stake</small>
-            <strong>{ticket.stake.toFixed(0)} RON</strong>
+            <div className="d-flex align-items-center justify-content-center gap-1">
+              <input
+                type="number"
+                className="form-control form-control-sm text-center"
+                style={{ width: "60px" }}
+                value={effectiveStake}
+                onChange={(e) => setCustomStake(Number(e.target.value) || null)}
+                min={1}
+                step={5}
+              />
+              <small>RON</small>
+            </div>
           </div>
           <div className="col-4">
             <small className="text-muted d-block">Potential</small>
-            <strong className="text-success">{ticket.potential_win.toFixed(0)} RON</strong>
+            <strong className="text-success">{effectivePotentialWin.toFixed(0)} RON</strong>
           </div>
         </div>
 
@@ -125,6 +144,25 @@ function TicketCard({ ticket, title, variant = "primary" }: TicketCardProps) {
           <div className="text-center pt-2 border-top">
             <small className="text-muted d-block">Profit/Loss</small>
             {getPnlDisplay()}
+          </div>
+        )}
+
+        {/* Mark as Placed Button */}
+        {onMarkPlaced && (
+          <div className="text-center pt-3 border-top mt-3">
+            <button
+              className={`btn btn-sm ${ticket.placed ? "btn-success" : "btn-outline-success"}`}
+              onClick={() => onMarkPlaced(!ticket.placed)}
+              disabled={markingPlaced}
+            >
+              {markingPlaced ? (
+                <span className="spinner-border spinner-border-sm me-1" />
+              ) : ticket.placed ? (
+                "✓ Placed"
+              ) : (
+                "Mark as Placed"
+              )}
+            </button>
           </div>
         )}
       </div>

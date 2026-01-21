@@ -11,7 +11,6 @@ import HomePage from "./pages/HomePage";
 import TrackRecordPage from "./pages/TrackRecordPage";
 import MatchExplorer from "./pages/MatchExplorer";
 import MatchResearch from "./pages/MatchResearch";
-import ValueBets from "./pages/ValueBets";
 import { setTokenGetter } from "./services/api";
 import { ScraperProvider, useScraper } from "./contexts/ScraperContext";
 import "./App.css";
@@ -51,14 +50,6 @@ function Navbar() {
             Matches
           </Link>
         </li>
-        <li className="nav-item">
-          <Link
-            to="/value-bets"
-            className={`nav-link ${isActive("/value-bets") ? "active" : ""}`}
-          >
-            Value Bets
-          </Link>
-        </li>
       </ul>
       {/* Global scraper indicator */}
       {scraperState.isRunning && (
@@ -90,7 +81,6 @@ function AppContent() {
         <Route path="/" element={<HomePage key={refreshKey} />} />
         <Route path="/track-record" element={<TrackRecordPage />} />
         <Route path="/matches" element={<MatchExplorer />} />
-        <Route path="/value-bets" element={<ValueBets key={refreshKey} />} />
         <Route path="/match/:matchId" element={<MatchResearch />} />
       </Routes>
     </ScraperProvider>

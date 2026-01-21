@@ -19,7 +19,8 @@ async def save_daily_pick(
     alt_selections: list[dict[str, Any]],
     alt_odds: float,
     alt_confidence: float,
-    stake: float = 10.0,
+    best_bet_stake: float = 10.0,
+    alt_stake: float = 10.0,
 ) -> DailyPick:
     """Save or update daily pick for a given date."""
 
@@ -32,9 +33,11 @@ async def save_daily_pick(
         # Update existing
         existing.best_bet_selections = json.dumps(best_bet_selections)
         existing.best_bet_odds = best_bet_odds
+        existing.best_bet_stake = best_bet_stake
         existing.best_bet_confidence = best_bet_confidence
         existing.alt_selections = json.dumps(alt_selections)
         existing.alt_odds = alt_odds
+        existing.alt_stake = alt_stake
         existing.alt_confidence = alt_confidence
         pick = existing
     else:
@@ -43,11 +46,11 @@ async def save_daily_pick(
             date=pick_date,
             best_bet_selections=json.dumps(best_bet_selections),
             best_bet_odds=best_bet_odds,
-            best_bet_stake=stake,
+            best_bet_stake=best_bet_stake,
             best_bet_confidence=best_bet_confidence,
             alt_selections=json.dumps(alt_selections),
             alt_odds=alt_odds,
-            alt_stake=stake,
+            alt_stake=alt_stake,
             alt_confidence=alt_confidence,
         )
         session.add(pick)

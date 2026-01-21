@@ -182,6 +182,7 @@ export interface DailyPickTicket {
   confidence?: number;
   result: "pending" | "won" | "lost";
   pnl?: number;
+  placed?: boolean;
 }
 
 export interface DailyPickResponse {

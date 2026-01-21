@@ -215,6 +215,7 @@ def format_daily_pick_for_api(pick: DailyPick) -> dict[str, Any]:
             "confidence": pick.best_bet_confidence,
             "result": pick.best_bet_result,
             "pnl": pick.best_bet_pnl,
+            "placed": pick.best_bet_placed,
         },
         "alternative": {
             "ticket_type": alt_type,
@@ -226,6 +227,7 @@ def format_daily_pick_for_api(pick: DailyPick) -> dict[str, Any]:
             "confidence": pick.alt_confidence,
             "result": pick.alt_result,
             "pnl": pick.alt_pnl,
+            "placed": pick.alt_placed,
         },
     }
 
