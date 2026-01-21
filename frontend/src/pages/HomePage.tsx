@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import TicketCard from "../components/TicketCard";
 import { fetchTodaysPicks, fetchRecentPicks, markPickAsPlaced } from "../services/api";
+import { formatDateOnly } from "../utils/dateUtils";
 import type { DailyPickResponse, RecentPicksResponse } from "../types";
 
 function HomePage() {
@@ -33,15 +34,6 @@ function HomePage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
-
-  const formatDate = (dateStr: string) => {
-    const date = new Date(dateStr);
-    return date.toLocaleDateString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    });
-  };
 
   const getWeeklyPnlClass = () => {
     if (!recentPicks) return "";
@@ -141,7 +133,7 @@ function HomePage() {
           <section className="mb-5">
             <h2 className="h4 mb-3">
               {todaysPicks
-                ? `Picks for ${formatDate(todaysPicks.date)}`
+                ? `Picks for ${formatDateOnly(todaysPicks.date)}`
                 : "Today's Picks"}
             </h2>
 
@@ -234,7 +226,7 @@ function HomePage() {
 
                       return (
                         <tr key={pick.date}>
-                          <td>{formatDate(pick.date)}</td>
+                          <td>{formatDateOnly(pick.date)}</td>
                           <td>
                             <span
                               className={`badge ${

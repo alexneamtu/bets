@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { fetchMatchResearch, fetchMatch, analyzeMatch } from "../services/api";
+import { formatDateShort } from "../utils/dateUtils";
 import type { Match, MatchResearch as MatchResearchType, AnalysisResult } from "../types";
 
 function MatchResearchPage() {
@@ -116,7 +117,7 @@ function MatchResearchPage() {
           <h2>
             {match.home_team} vs {match.away_team}
           </h2>
-          <p className="text-muted">{match.kickoff} | {match.league}</p>
+          <p className="text-muted">{formatDateShort(match.kickoff)} | {match.league}</p>
 
           {/* Show Final Result if available */}
           {analysis?.result && (
@@ -273,7 +274,7 @@ function MatchResearchPage() {
 
           {research.cached && (
             <p className="text-muted text-center">
-              <small>Data cached at {new Date(research.fetched_at).toLocaleString()}</small>
+              <small>Data cached at {formatDateShort(research.fetched_at)}</small>
             </p>
           )}
         </>

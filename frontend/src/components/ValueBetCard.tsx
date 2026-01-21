@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { formatDateDisplay } from "../utils/dateUtils";
 import type { ValueBet } from "../types";
 
 interface ValueBetCardProps {
@@ -12,12 +13,6 @@ const SPORT_ICONS: Record<string, string> = {
 
 function ValueBetCard({ bet }: ValueBetCardProps) {
   const navigate = useNavigate();
-  const kickoffDate = new Date(bet.kickoff);
-  const kickoffStr = kickoffDate.toLocaleTimeString("ro-RO", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
   const sportIcon = SPORT_ICONS[bet.sport || "football"] || "🏆";
 
   const getBetOutcomeClass = (bestBet: string): string => {
@@ -46,7 +41,7 @@ function ValueBetCard({ bet }: ValueBetCardProps) {
       <div className="card-body">
         <div className="d-flex justify-content-between align-items-start mb-2">
           <span className="badge bg-light text-dark">{sportIcon} {bet.league}</span>
-          <span className="text-muted small">{kickoffStr}</span>
+          <span className="text-muted small">{formatDateDisplay(bet.kickoff)}</span>
         </div>
 
         <h5 className="card-title mb-2">

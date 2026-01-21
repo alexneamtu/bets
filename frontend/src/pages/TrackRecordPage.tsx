@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import TicketCard from "../components/TicketCard";
 import { fetchTrackRecord } from "../services/api";
+import { formatDateOnly } from "../utils/dateUtils";
 import type { TrackRecordResponse, TrackRecordStats } from "../types";
 
 function StatsCard({ stats, title }: { stats: TrackRecordStats; title: string }) {
@@ -82,16 +83,6 @@ function TrackRecordPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
-
-  const formatDate = (dateStr: string) => {
-    const date = new Date(dateStr);
-    return date.toLocaleDateString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  };
 
   const toggleExpanded = (date: string) => {
     setExpandedDate(expandedDate === date ? null : date);
@@ -235,7 +226,7 @@ function TrackRecordPage() {
                           onClick={() => toggleExpanded(pick.date)}
                         >
                           <div className="d-flex justify-content-between align-items-center w-100 me-3">
-                            <span className="fw-semibold">{formatDate(pick.date)}</span>
+                            <span className="fw-semibold">{formatDateOnly(pick.date)}</span>
                             <div className="d-flex gap-3 align-items-center">
                               <span>
                                 Best:{" "}

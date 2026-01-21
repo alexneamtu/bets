@@ -63,6 +63,22 @@ export function formatDateFull(kickoff: string): string {
 }
 
 /**
+ * Format date-only string (YYYY-MM-DD) as DD.MM.YYYY
+ */
+export function formatDateOnly(dateStr: string): string {
+  try {
+    const date = new Date(dateStr + "T00:00:00");
+    const day = date.getDate().toString().padStart(2, "0");
+    const month = (date.getMonth() + 1).toString().padStart(2, "0");
+    const year = date.getFullYear();
+    const dayName = date.toLocaleDateString("en-US", { weekday: "short" });
+    return `${dayName} ${day}.${month}.${year}`;
+  } catch {
+    return dateStr;
+  }
+}
+
+/**
  * Determine match status from kickoff time
  */
 export type MatchStatus = "upcoming" | "live" | "completed" | "canceled" | "postponed";
