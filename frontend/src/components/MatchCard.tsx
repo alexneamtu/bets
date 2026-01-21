@@ -14,6 +14,14 @@ const SPORT_ICONS: Record<string, string> = {
   tennis: "🎾",
 };
 
+type MatchStatus = "upcoming" | "live" | "completed";
+
+const STATUS_CONFIG: Record<MatchStatus, { icon: string; label: string; badgeClass: string; borderClass: string }> = {
+  upcoming: { icon: "🕐", label: "Upcoming", badgeClass: "bg-primary", borderClass: "border-primary" },
+  live: { icon: "🔴", label: "Live", badgeClass: "bg-danger", borderClass: "border-danger" },
+  completed: { icon: "✓", label: "Completed", badgeClass: "bg-secondary", borderClass: "border-secondary" },
+};
+
 // Cache analysis results in localStorage
 const ANALYSIS_CACHE_KEY = "match_analysis_cache";
 
@@ -50,16 +58,27 @@ function MatchCard({ match }: MatchCardProps) {
 
   const sportIcon = SPORT_ICONS[match.sport || "football"] || "🏆";
 
-  // Check if match is completed (kickoff has passed)
-  const isCompleted = (() => {
+  // Determine match status
+  const getMatchStatus = (): MatchStatus => {
     try {
       let kickoffStr = match.kickoff;
       if (kickoffStr.endsWith("Z")) kickoffStr = kickoffStr.slice(0, -1);
-      return new Date(kickoffStr) < new Date();
+      const kickoffTime = new Date(kickoffStr);
+      const now = new Date();
+      const timeDiff = now.getTime() - kickoffTime.getTime();
+      const hoursPassed = timeDiff / (1000 * 60 * 60);
+
+      if (timeDiff < 0) return "upcoming"; // Hasn't started
+      if (hoursPassed < 3) return "live"; // Within 3 hours of kickoff = probably live
+      return "completed";
     } catch {
-      return false;
+      return "upcoming";
     }
-  })();
+  };
+
+  const matchStatus = getMatchStatus();
+  const isCompleted = matchStatus === "completed";
+  const statusConfig = STATUS_CONFIG[matchStatus];
 
   // Track if component is mounted to avoid state updates after unmount
   const mountedRef = useRef(true);
@@ -172,7 +191,7 @@ function MatchCard({ match }: MatchCardProps) {
 
   return (
     <div
-      className="card mb-3 shadow-sm"
+      className={`card mb-3 shadow-sm border-start border-4 ${statusConfig.borderClass}`}
       style={{ cursor: "pointer" }}
       onClick={handleCardClick}
     >
@@ -195,9 +214,9 @@ function MatchCard({ match }: MatchCardProps) {
                   {formatKickoff(match.kickoff)}
                 </time>{" "}
                 • {sportIcon} {match.league}
-                {isCompleted && (
-                  <span className="badge bg-secondary ms-2">Completed</span>
-                )}
+                <span className={`badge ${statusConfig.badgeClass} ms-2`}>
+                  {statusConfig.icon} {statusConfig.label}
+                </span>
               </small>
             </div>
 

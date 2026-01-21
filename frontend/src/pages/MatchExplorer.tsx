@@ -8,6 +8,7 @@ import type { Match } from "../types";
 
 type SportFilter = "all" | "football" | "tennis";
 type StatusFilter = "all" | "upcoming" | "completed";
+type SortOption = "kickoff_asc" | "kickoff_desc" | "league" | "home_team";
 
 const SPORT_ICONS: Record<SportFilter, string> = {
   all: "All Sports",
@@ -21,6 +22,13 @@ const STATUS_LABELS: Record<StatusFilter, string> = {
   completed: "Completed",
 };
 
+const SORT_OPTIONS: Record<SortOption, string> = {
+  kickoff_asc: "Kickoff (earliest)",
+  kickoff_desc: "Kickoff (latest)",
+  league: "League",
+  home_team: "Team A-Z",
+};
+
 function MatchExplorer() {
   const { scraperState, startScraper } = useScraper();
   const [matches, setMatches] = useState<Match[]>([]);
@@ -29,6 +37,7 @@ function MatchExplorer() {
   const [sportFilter, setSportFilter] = useState<SportFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<SortOption>("kickoff_asc");
 
   // Results checker state
   const [checkerState, setCheckerState] = useState({
@@ -193,6 +202,20 @@ function MatchExplorer() {
             ))}
           </div>
 
+          {/* Sort */}
+          <select
+            className="form-select"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as SortOption)}
+            style={{ maxWidth: "180px" }}
+          >
+            {(Object.keys(SORT_OPTIONS) as SortOption[]).map((option) => (
+              <option key={option} value={option}>
+                {SORT_OPTIONS[option]}
+              </option>
+            ))}
+          </select>
+
           <button
             className="btn btn-outline-secondary"
             onClick={loadMatches}
@@ -295,7 +318,8 @@ function MatchExplorer() {
         </div>
       ) : (
         (() => {
-          const filteredMatches = searchQuery.trim()
+          // Filter by search query
+          let filteredMatches = searchQuery.trim()
             ? matches.filter((match) => {
                 const query = searchQuery.toLowerCase();
                 return (
@@ -303,7 +327,31 @@ function MatchExplorer() {
                   match.away_team.toLowerCase().includes(query)
                 );
               })
-            : matches;
+            : [...matches];
+
+          // Sort matches
+          filteredMatches.sort((a, b) => {
+            const parseKickoff = (k: string) => {
+              try {
+                return new Date(k.endsWith("Z") ? k.slice(0, -1) : k).getTime();
+              } catch {
+                return 0;
+              }
+            };
+
+            switch (sortBy) {
+              case "kickoff_asc":
+                return parseKickoff(a.kickoff) - parseKickoff(b.kickoff);
+              case "kickoff_desc":
+                return parseKickoff(b.kickoff) - parseKickoff(a.kickoff);
+              case "league":
+                return (a.league || "").localeCompare(b.league || "");
+              case "home_team":
+                return a.home_team.localeCompare(b.home_team);
+              default:
+                return 0;
+            }
+          });
 
           return (
             <div className="matches-list">
