@@ -302,6 +302,8 @@ class DailyPickSelection(BaseModel):
     odds: float
     edge_percent: float
     match_id: Optional[int] = None
+    kickoff: Optional[str] = None
+    sport: Optional[str] = None
 
 
 class DailyPickTicket(BaseModel):

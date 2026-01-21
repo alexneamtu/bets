@@ -34,6 +34,8 @@ def generate_daily_picks(
                 "odds": bet.get("odds", 1.0),
                 "edge_percent": bet.get("edge_percent", 0),
                 "match_id": bet.get("match_id"),
+                "kickoff": bet.get("kickoff"),
+                "sport": bet.get("sport"),
             }
         )
 
@@ -63,6 +65,8 @@ def generate_daily_picks(
                     "odds": bet.get("odds", 1.0),
                     "edge_percent": bet.get("edge_percent", 0),
                     "match_id": bet.get("match_id"),
+                    "kickoff": bet.get("kickoff"),
+                    "sport": bet.get("sport"),
                 }
             )
 
@@ -101,6 +105,8 @@ def generate_daily_picks(
                     "odds": bet.get("odds", 1.0),
                     "edge_percent": bet.get("edge_percent", 0),
                     "match_id": bet.get("match_id"),
+                    "kickoff": bet.get("kickoff"),
+                    "sport": bet.get("sport"),
                 }
             )
 

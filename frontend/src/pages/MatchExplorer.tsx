@@ -7,7 +7,7 @@ import { useScraper } from "../contexts/ScraperContext";
 import type { Match } from "../types";
 
 type SportFilter = "all" | "football" | "tennis";
-type StatusFilter = "all" | "upcoming" | "completed";
+type StatusFilter = "all" | "upcoming" | "live" | "completed" | "canceled" | "postponed";
 type SortOption = "kickoff_asc" | "kickoff_desc" | "league" | "home_team";
 
 const SPORT_ICONS: Record<SportFilter, string> = {
@@ -18,8 +18,11 @@ const SPORT_ICONS: Record<SportFilter, string> = {
 
 const STATUS_LABELS: Record<StatusFilter, string> = {
   all: "All",
-  upcoming: "Upcoming",
-  completed: "Completed",
+  upcoming: "🕐 Upcoming",
+  live: "🔴 Live",
+  completed: "✓ Completed",
+  canceled: "✗ Canceled",
+  postponed: "⏸ Postponed",
 };
 
 const SORT_OPTIONS: Record<SortOption, string> = {
@@ -48,11 +51,44 @@ function MatchExplorer() {
   });
   const checkerPollInterval = useRef<number | null>(null);
 
+  // Helper to determine match status from kickoff time
+  const getMatchStatusFromKickoff = (kickoff: string): StatusFilter => {
+    try {
+      let kickoffStr = kickoff;
+      if (kickoffStr.endsWith("Z")) kickoffStr = kickoffStr.slice(0, -1);
+      const kickoffTime = new Date(kickoffStr);
+      const now = new Date();
+      const timeDiff = now.getTime() - kickoffTime.getTime();
+      const hoursPassed = timeDiff / (1000 * 60 * 60);
+
+      if (timeDiff < 0) return "upcoming";
+      if (hoursPassed < 3) return "live";
+      return "completed";
+    } catch {
+      return "upcoming";
+    }
+  };
+
   const loadMatches = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchMatches(sportFilter, statusFilter);
+      // For live/canceled/postponed, fetch all and filter client-side
+      const backendFilter = ["all", "live", "canceled", "postponed"].includes(statusFilter)
+        ? "all"
+        : statusFilter;
+
+      let data = await fetchMatches(sportFilter, backendFilter);
+
+      // Client-side filtering for statuses not handled by backend
+      if (statusFilter === "live") {
+        data = data.filter(m => getMatchStatusFromKickoff(m.kickoff) === "live");
+      } else if (statusFilter === "canceled") {
+        data = data.filter(m => m.status === "canceled");
+      } else if (statusFilter === "postponed") {
+        data = data.filter(m => m.status === "postponed");
+      }
+
       setMatches(data);
     } catch (err) {
       setError("Failed to load matches. Make sure the backend server is running.");
@@ -190,7 +226,7 @@ function MatchExplorer() {
 
           {/* Status Filter */}
           <div className="btn-group" role="group" aria-label="Status filter">
-            {(["all", "upcoming", "completed"] as StatusFilter[]).map((status) => (
+            {(["all", "upcoming", "live", "completed", "canceled", "postponed"] as StatusFilter[]).map((status) => (
               <button
                 key={status}
                 type="button"

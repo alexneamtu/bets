@@ -173,6 +173,8 @@ export interface DailyPickSelection {
   odds: number;
   edge_percent: number;
   match_id?: number;
+  kickoff?: string;
+  sport?: string;
 }
 
 export interface DailyPickTicket {

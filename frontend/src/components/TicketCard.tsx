@@ -16,6 +16,48 @@ const BET_CODE_LABELS: Record<string, string> = {
   "2": "Away",
 };
 
+const SPORT_ICONS: Record<string, string> = {
+  football: "⚽",
+  tennis: "🎾",
+};
+
+type MatchStatus = "upcoming" | "live" | "completed";
+
+const getMatchStatus = (kickoff?: string): { status: MatchStatus; icon: string; className: string } => {
+  if (!kickoff) return { status: "upcoming", icon: "🕐", className: "text-primary" };
+
+  try {
+    let kickoffStr = kickoff;
+    if (kickoffStr.endsWith("Z")) kickoffStr = kickoffStr.slice(0, -1);
+    const kickoffTime = new Date(kickoffStr);
+    const now = new Date();
+    const timeDiff = now.getTime() - kickoffTime.getTime();
+    const hoursPassed = timeDiff / (1000 * 60 * 60);
+
+    if (timeDiff < 0) return { status: "upcoming", icon: "🕐", className: "text-primary" };
+    if (hoursPassed < 3) return { status: "live", icon: "🔴", className: "text-danger" };
+    return { status: "completed", icon: "✓", className: "text-secondary" };
+  } catch {
+    return { status: "upcoming", icon: "🕐", className: "text-primary" };
+  }
+};
+
+const formatKickoff = (kickoff?: string): string => {
+  if (!kickoff) return "";
+  try {
+    let kickoffStr = kickoff;
+    if (kickoffStr.endsWith("Z")) kickoffStr = kickoffStr.slice(0, -1);
+    const date = new Date(kickoffStr);
+    return date.toLocaleString("en-US", {
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
+};
+
 function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingPlaced }: TicketCardProps) {
   const [customStake, setCustomStake] = useState<number | null>(null);
 
@@ -75,30 +117,44 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
       <div className="card-body">
         {/* Selections */}
         <div className="mb-3">
-          {ticket.selections.map((sel, idx) => (
-            <div
-              key={idx}
-              className="d-flex justify-content-between align-items-center py-2 border-bottom"
-            >
-              <div>
-                <div className="fw-semibold">
-                  {sel.match_id ? (
-                    <Link to={`/match/${sel.match_id}`} className="text-decoration-none text-dark">
-                      {sel.home_team} vs {sel.away_team}
-                    </Link>
-                  ) : (
-                    <>{sel.home_team} vs {sel.away_team}</>
-                  )}
+          {ticket.selections.map((sel, idx) => {
+            const statusInfo = getMatchStatus(sel.kickoff);
+            const sportIcon = SPORT_ICONS[sel.sport || "football"] || "🏆";
+
+            return (
+              <div
+                key={idx}
+                className={`d-flex justify-content-between align-items-center py-2 border-bottom border-start border-3 ps-2 ${
+                  statusInfo.status === "live" ? "border-danger" :
+                  statusInfo.status === "completed" ? "border-secondary" : "border-primary"
+                }`}
+              >
+                <div>
+                  <div className="fw-semibold">
+                    <span className={statusInfo.className} title={statusInfo.status}>
+                      {statusInfo.icon}
+                    </span>{" "}
+                    {sel.match_id ? (
+                      <Link to={`/match/${sel.match_id}`} className="text-decoration-none text-dark">
+                        {sel.home_team} vs {sel.away_team}
+                      </Link>
+                    ) : (
+                      <>{sel.home_team} vs {sel.away_team}</>
+                    )}
+                  </div>
+                  <small className="text-muted">
+                    {sportIcon} {BET_CODE_LABELS[sel.bet_code] || sel.bet_code} @ {sel.odds.toFixed(2)}
+                    {sel.kickoff && (
+                      <span className="ms-2">• {formatKickoff(sel.kickoff)}</span>
+                    )}
+                  </small>
                 </div>
-                <small className="text-muted">
-                  {BET_CODE_LABELS[sel.bet_code] || sel.bet_code} @ {sel.odds.toFixed(2)}
-                </small>
+                <span className="badge bg-success">
+                  +{sel.edge_percent.toFixed(1)}%
+                </span>
               </div>
-              <span className="badge bg-success">
-                +{sel.edge_percent.toFixed(1)}%
-              </span>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* Summary */}
