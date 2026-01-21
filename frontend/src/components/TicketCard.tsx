@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { formatDateDisplay, formatDateFull, getMatchStatusFromKickoff, type MatchStatus } from "../utils/dateUtils";
 import type { DailyPickTicket } from "../types";
 
 interface TicketCardProps {
@@ -21,59 +22,18 @@ const SPORT_ICONS: Record<string, string> = {
   tennis: "🎾",
 };
 
-type MatchStatus = "upcoming" | "live" | "completed";
-
-const getMatchStatus = (kickoff?: string): { status: MatchStatus; icon: string; className: string } => {
-  if (!kickoff) return { status: "upcoming", icon: "🕐", className: "text-primary" };
-
-  try {
-    let kickoffStr = kickoff;
-    if (kickoffStr.endsWith("Z")) kickoffStr = kickoffStr.slice(0, -1);
-    const kickoffTime = new Date(kickoffStr);
-    const now = new Date();
-    const timeDiff = now.getTime() - kickoffTime.getTime();
-    const hoursPassed = timeDiff / (1000 * 60 * 60);
-
-    if (timeDiff < 0) return { status: "upcoming", icon: "🕐", className: "text-primary" };
-    if (hoursPassed < 3) return { status: "live", icon: "🔴", className: "text-danger" };
-    return { status: "completed", icon: "✓", className: "text-secondary" };
-  } catch {
-    return { status: "upcoming", icon: "🕐", className: "text-primary" };
-  }
+const STATUS_CONFIG: Record<MatchStatus, { icon: string; className: string }> = {
+  upcoming: { icon: "🕐", className: "text-primary" },
+  live: { icon: "🔴", className: "text-danger" },
+  completed: { icon: "✓", className: "text-secondary" },
+  canceled: { icon: "✗", className: "text-dark" },
+  postponed: { icon: "⏸", className: "text-warning" },
 };
 
-const formatKickoff = (kickoff?: string): string => {
-  if (!kickoff) return "";
-  try {
-    let kickoffStr = kickoff;
-    if (kickoffStr.endsWith("Z")) kickoffStr = kickoffStr.slice(0, -1);
-    const date = new Date(kickoffStr);
-    return date.toLocaleString("en-US", {
-      weekday: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return "";
-  }
-};
-
-const formatKickoffFull = (kickoff?: string): string => {
-  if (!kickoff) return "";
-  try {
-    let kickoffStr = kickoff;
-    if (kickoffStr.endsWith("Z")) kickoffStr = kickoffStr.slice(0, -1);
-    const date = new Date(kickoffStr);
-    return date.toLocaleString("en-US", {
-      weekday: "long",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return "";
-  }
+const getMatchStatusInfo = (kickoff?: string): { status: MatchStatus; icon: string; className: string } => {
+  if (!kickoff) return { status: "upcoming", ...STATUS_CONFIG.upcoming };
+  const status = getMatchStatusFromKickoff(kickoff);
+  return { status, ...STATUS_CONFIG[status] };
 };
 
 function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingPlaced }: TicketCardProps) {
@@ -139,7 +99,7 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
         {/* Selections */}
         <div className="mb-3">
           {ticket.selections.map((sel, idx) => {
-            const statusInfo = getMatchStatus(sel.kickoff);
+            const statusInfo = getMatchStatusInfo(sel.kickoff);
             const sportIcon = SPORT_ICONS[sel.sport || "football"] || "🏆";
 
             return (
@@ -151,7 +111,7 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
                   <div className="fw-semibold">
                     <span
                       className={statusInfo.className}
-                      title={formatKickoffFull(sel.kickoff) || statusInfo.status}
+                      title={sel.kickoff ? formatDateFull(sel.kickoff) : statusInfo.status}
                       style={{ cursor: "help" }}
                     >
                       {statusInfo.icon}
@@ -167,7 +127,7 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
                   <small className="text-muted">
                     {sportIcon} {BET_CODE_LABELS[sel.bet_code] || sel.bet_code} @ {sel.odds.toFixed(2)}
                     {sel.kickoff && (
-                      <span className="ms-2">• {formatKickoff(sel.kickoff)}</span>
+                      <span className="ms-2">• {formatDateDisplay(sel.kickoff)}</span>
                     )}
                   </small>
                 </div>

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import ValueBadge from "./ValueBadge";
 import { analyzeMatch } from "../services/api";
 import { analysisQueue } from "../utils/fetchQueue";
+import { formatDateDisplay, formatDateFull, parseKickoff } from "../utils/dateUtils";
 import type { Match, AnalysisResult, RecommendationAdvice } from "../types";
 
 interface MatchCardProps {
@@ -75,9 +76,7 @@ function MatchCard({ match }: MatchCardProps) {
 
     // Fallback: determine from kickoff time
     try {
-      let kickoffStr = match.kickoff;
-      if (kickoffStr.endsWith("Z")) kickoffStr = kickoffStr.slice(0, -1);
-      const kickoffTime = new Date(kickoffStr);
+      const kickoffTime = parseKickoff(match.kickoff);
       const now = new Date();
       const timeDiff = now.getTime() - kickoffTime.getTime();
       const hoursPassed = timeDiff / (1000 * 60 * 60);
@@ -169,20 +168,6 @@ function MatchCard({ match }: MatchCardProps) {
     handleAnalyze(e, true);
   };
 
-  const formatKickoff = (kickoffStr: string): string => {
-    try {
-      const date = new Date(kickoffStr);
-      return date.toLocaleString("en-US", {
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    } catch {
-      return kickoffStr;
-    }
-  };
-
   const getRecommendationClass = (advice: RecommendationAdvice): string => {
     const classes: Record<RecommendationAdvice, string> = {
       BET: "text-success fw-bold",
@@ -231,10 +216,14 @@ function MatchCard({ match }: MatchCardProps) {
               </div>
               <small className="text-muted">
                 <time dateTime={match.kickoff}>
-                  {formatKickoff(match.kickoff)}
+                  {formatDateDisplay(match.kickoff)}
                 </time>{" "}
                 • {sportIcon} {match.league}
-                <span className={`badge ${statusConfig.badgeClass} ms-2`}>
+                <span
+                  className={`badge ${statusConfig.badgeClass} ms-2`}
+                  title={formatDateFull(match.kickoff)}
+                  style={{ cursor: "help" }}
+                >
                   {statusConfig.icon} {statusConfig.label}
                 </span>
               </small>
