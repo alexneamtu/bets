@@ -964,6 +964,28 @@ async def get_ticket_results_history(
 
 
 # Daily Picks Endpoints
+async def _enrich_picks_with_match_data(picks_data: Dict[str, Any]) -> Dict[str, Any]:
+    """Enrich pick selections with match kickoff data."""
+    try:
+        matches = await get_matches()
+        match_lookup = {m.id: m for m in matches}
+
+        for ticket_key in ["best_bet", "alternative"]:
+            if ticket_key in picks_data:
+                for sel in picks_data[ticket_key].get("selections", []):
+                    match_id = sel.get("match_id")
+                    if match_id and match_id in match_lookup:
+                        match = match_lookup[match_id]
+                        if not sel.get("kickoff"):
+                            sel["kickoff"] = match.kickoff
+                        if not sel.get("sport"):
+                            sel["sport"] = match.sport
+    except Exception as e:
+        logger.warning(f"Failed to enrich picks with match data: {e}")
+
+    return picks_data
+
+
 @app.get("/api/daily-picks/today", tags=["Daily Picks"])
 @limiter.limit("30/minute")
 async def get_todays_picks(
@@ -981,7 +1003,8 @@ async def get_todays_picks(
         if not pick:
             raise HTTPException(status_code=404, detail="No picks for today yet")
 
-        return format_daily_pick_for_api(pick)
+        result = format_daily_pick_for_api(pick)
+        return await _enrich_picks_with_match_data(result)
 
 
 @app.get("/api/daily-picks/recent", tags=["Daily Picks"])
@@ -1001,6 +1024,9 @@ async def get_recent_picks(
         picks = await get_recent_daily_picks(session, limit)
         formatted = [format_daily_pick_for_api(p) for p in picks]
 
+        # Enrich with match data
+        enriched = [await _enrich_picks_with_match_data(f) for f in formatted]
+
         # Calculate this week stats
         week_ago = date.today() - timedelta(days=7)
         week_picks = [p for p in picks if p.date >= week_ago]
@@ -1018,7 +1044,7 @@ async def get_recent_picks(
         )
 
         return {
-            "picks": formatted,
+            "picks": enriched,
             "this_week_pnl": round(week_pnl, 2),
             "days_profitable": days_profitable,
             "total_days": len([p for p in week_picks if p.best_bet_result != "pending"]),
