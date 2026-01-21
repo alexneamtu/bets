@@ -207,13 +207,11 @@ async def fetch_tennis_result(
                     p2_name = p2_athlete.get("displayName") or p2_athlete.get("name", "")
 
                     # Check if players match (in either order)
-                    players_match_order1 = (
-                        _player_matches(player1, p1_name)
-                        and _player_matches(player2, p2_name)
+                    players_match_order1 = _player_matches(player1, p1_name) and _player_matches(
+                        player2, p2_name
                     )
-                    players_match_order2 = (
-                        _player_matches(player1, p2_name)
-                        and _player_matches(player2, p1_name)
+                    players_match_order2 = _player_matches(player1, p2_name) and _player_matches(
+                        player2, p1_name
                     )
 
                     if not (players_match_order1 or players_match_order2):
@@ -249,8 +247,7 @@ async def fetch_tennis_result(
                         p1_sets, p2_sets = p2_sets, p1_sets
 
                     logger.info(
-                        f"Found tennis match: {p1_name} vs {p2_name} "
-                        f"- {p1_sets}-{p2_sets} sets"
+                        f"Found tennis match: {p1_name} vs {p2_name} " f"- {p1_sets}-{p2_sets} sets"
                     )
 
                     return {

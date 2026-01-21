@@ -509,7 +509,9 @@ async def analyze_match(
                     kickoff_str = kickoff_str[:-1]
                 kickoff_dt = datetime.fromisoformat(kickoff_str)
 
-                logger.info(f"Checking result for {match.home_team} vs {match.away_team}, kickoff={kickoff_dt}")
+                logger.info(
+                    f"Checking result for {match.home_team} vs {match.away_team}, kickoff={kickoff_dt}"
+                )
 
                 # If kickoff has passed, try to fetch result
                 if kickoff_dt < datetime.utcnow():
