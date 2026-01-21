@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import ValueBadge from "./ValueBadge";
 import { analyzeMatch } from "../services/api";
+import { analysisQueue } from "../utils/fetchQueue";
 import type { Match, AnalysisResult, RecommendationAdvice } from "../types";
 
 interface MatchCardProps {
@@ -60,23 +61,39 @@ function MatchCard({ match }: MatchCardProps) {
     }
   })();
 
+  // Track if component is mounted to avoid state updates after unmount
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false;
+      // Cancel any pending queued request for this match
+      analysisQueue.cancel(`analysis-${match.id}`);
+    };
+  }, [match.id]);
+
   // Load cached analysis on mount, auto-fetch for completed matches
   useEffect(() => {
     const cached = getAnalysisFromCache(match.id);
 
     // For completed matches, re-fetch if cache doesn't have result
     if (isCompleted && (!cached || !cached.result)) {
-      (async () => {
-        try {
-          const result = await analyzeMatch(match.id);
-          setAnalysis(result);
-          saveAnalysisToCache(match.id, result);
-        } catch (err) {
-          console.error("Failed to auto-fetch analysis:", err);
-          // Still use cached data if fetch fails
-          if (cached) setAnalysis(cached);
-        }
-      })();
+      // Use queue to throttle requests and avoid overwhelming the server
+      analysisQueue
+        .enqueue(`analysis-${match.id}`, () => analyzeMatch(match.id))
+        .then((result) => {
+          if (mountedRef.current) {
+            setAnalysis(result);
+            saveAnalysisToCache(match.id, result);
+          }
+        })
+        .catch(() => {
+          // Silently handle auto-fetch failures (timeouts, network errors)
+          // Still use cached data if available
+          if (mountedRef.current && cached) {
+            setAnalysis(cached);
+          }
+        });
     } else if (cached) {
       setAnalysis(cached);
     }
