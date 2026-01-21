@@ -20,7 +20,7 @@ type MatchStatus = "upcoming" | "live" | "completed" | "canceled" | "postponed";
 const STATUS_CONFIG: Record<MatchStatus, { icon: string; label: string; badgeClass: string }> = {
   upcoming: { icon: "🕐", label: "Upcoming", badgeClass: "bg-primary" },
   live: { icon: "🔴", label: "Live", badgeClass: "bg-danger" },
-  completed: { icon: "✓", label: "Completed", badgeClass: "bg-secondary" },
+  completed: { icon: "⚫", label: "Completed", badgeClass: "bg-secondary" },
   canceled: { icon: "✗", label: "Canceled", badgeClass: "bg-dark" },
   postponed: { icon: "⏸", label: "Postponed", badgeClass: "bg-warning text-dark" },
 };

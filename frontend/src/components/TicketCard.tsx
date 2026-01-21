@@ -25,7 +25,7 @@ const SPORT_ICONS: Record<string, string> = {
 const STATUS_CONFIG: Record<MatchStatus, { icon: string; className: string }> = {
   upcoming: { icon: "🕐", className: "text-primary" },
   live: { icon: "🔴", className: "text-danger" },
-  completed: { icon: "✓", className: "text-secondary" },
+  completed: { icon: "⚫", className: "text-secondary" },
   canceled: { icon: "✗", className: "text-dark" },
   postponed: { icon: "⏸", className: "text-warning" },
 };
