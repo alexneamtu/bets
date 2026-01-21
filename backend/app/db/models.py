@@ -1,5 +1,5 @@
 from datetime import date as date_type
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional
 
 import sqlalchemy as sa
