@@ -58,6 +58,24 @@ const formatKickoff = (kickoff?: string): string => {
   }
 };
 
+const formatKickoffFull = (kickoff?: string): string => {
+  if (!kickoff) return "";
+  try {
+    let kickoffStr = kickoff;
+    if (kickoffStr.endsWith("Z")) kickoffStr = kickoffStr.slice(0, -1);
+    const date = new Date(kickoffStr);
+    return date.toLocaleString("en-US", {
+      weekday: "long",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
+};
+
 function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingPlaced }: TicketCardProps) {
   const [customStake, setCustomStake] = useState<number | null>(null);
 
@@ -131,7 +149,11 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
               >
                 <div>
                   <div className="fw-semibold">
-                    <span className={statusInfo.className} title={statusInfo.status}>
+                    <span
+                      className={statusInfo.className}
+                      title={formatKickoffFull(sel.kickoff) || statusInfo.status}
+                      style={{ cursor: "help" }}
+                    >
                       {statusInfo.icon}
                     </span>{" "}
                     {sel.match_id ? (
