@@ -25,6 +25,10 @@ from app.services.telegram_service import get_telegram_service
 
 logger = logging.getLogger(__name__)
 
+# Sofascore API (primary - best coverage, unofficial but widely used)
+SOFASCORE_EVENTS_URL = "https://api.sofascore.com/api/v1/sport/football/scheduled-events"
+SOFASCORE_TENNIS_URL = "https://api.sofascore.com/api/v1/sport/tennis/scheduled-events"
+
 # Free football results API (football-data.org free tier - limited to major leagues)
 FOOTBALL_DATA_URL = "https://api.football-data.org/v4/matches"
 
@@ -67,6 +71,47 @@ def _player_matches(search_term: str, player_name: str) -> bool:
     return False
 
 
+def _normalize_team_name(name: str) -> str:
+    """Normalize team name for fuzzy matching."""
+    import unicodedata
+
+    # Remove accents
+    normalized = unicodedata.normalize("NFKD", name)
+    normalized = "".join(c for c in normalized if not unicodedata.combining(c))
+
+    # Convert to lowercase and strip
+    normalized = normalized.lower().strip()
+
+    # Remove common suffixes
+    for suffix in [" fc", " sc", " cf", " ac", " fk", " sk", " 1", " ii"]:
+        if normalized.endswith(suffix):
+            normalized = normalized[: -len(suffix)].strip()
+
+    return normalized
+
+
+def _fuzzy_team_match(search_term: str, team_name: str) -> bool:
+    """Check if search term fuzzy matches team name."""
+    search_normalized = _normalize_team_name(search_term)
+    team_normalized = _normalize_team_name(team_name)
+
+    # Exact match
+    if search_normalized == team_normalized:
+        return True
+
+    # One contains the other
+    if search_normalized in team_normalized or team_normalized in search_normalized:
+        return True
+
+    # First word match (e.g., "Petrolul" matches "Petrolul Ploiesti")
+    search_first = search_normalized.split()[0] if search_normalized else ""
+    team_first = team_normalized.split()[0] if team_normalized else ""
+    if search_first and team_first and (search_first == team_first):
+        return True
+
+    return False
+
+
 def _team_matches(search_term: str, team_data: dict[str, Any]) -> bool:
     """Check if search term matches team name, shortName, or tla."""
     search_lower = search_term.lower()
@@ -99,10 +144,115 @@ async def fetch_match_result(
     away_team: str,
     match_date: date,
 ) -> Optional[dict[str, Any]]:
-    """Fetch match result from football-data.org API.
+    """Fetch match result from multiple sources.
 
-    Searches ±1 day to handle timezone differences.
+    Priority:
+    1. Sofascore (best coverage, worldwide)
+    2. football-data.org (reliable for major leagues)
+    3. TheSportsDB (fallback)
     """
+    # Try Sofascore first (best coverage)
+    result = await _fetch_match_result_sofascore(home_team, away_team, match_date)
+    if result:
+        return result
+
+    # Fallback to football-data.org (major leagues)
+    result = await _fetch_match_result_footballdata(home_team, away_team, match_date)
+    if result:
+        return result
+
+    # Final fallback to TheSportsDB
+    result = await _fetch_match_result_thesportsdb(home_team, away_team, match_date)
+    if result:
+        return result
+
+    logger.warning(f"No match found for {home_team} vs {away_team} around {match_date}")
+    return None
+
+
+async def _fetch_match_result_sofascore(
+    home_team: str,
+    away_team: str,
+    match_date: date,
+) -> Optional[dict[str, Any]]:
+    """Fetch match result from Sofascore API (best coverage)."""
+    # Try multiple dates to handle timezone issues
+    dates_to_try = [
+        match_date,
+        match_date - timedelta(days=1),
+        match_date + timedelta(days=1),
+    ]
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Accept": "application/json",
+    }
+
+    async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
+        for try_date in dates_to_try:
+            try:
+                date_str = try_date.strftime("%Y-%m-%d")
+                response = await client.get(f"{SOFASCORE_EVENTS_URL}/{date_str}")
+
+                if response.status_code != 200:
+                    logger.debug(f"Sofascore returned {response.status_code} for {date_str}")
+                    continue
+
+                data = response.json()
+                events = data.get("events", [])
+
+                logger.info(
+                    f"Sofascore: searching {home_team} vs {away_team} on {date_str}, "
+                    f"found {len(events)} events"
+                )
+
+                for event in events:
+                    event_home = event.get("homeTeam", {}).get("name", "")
+                    event_away = event.get("awayTeam", {}).get("name", "")
+
+                    # Check if teams match
+                    if _fuzzy_team_match(home_team, event_home) and _fuzzy_team_match(
+                        away_team, event_away
+                    ):
+                        status = event.get("status", {})
+                        status_type = status.get("type", "")
+
+                        # Check if match is finished
+                        if status_type != "finished":
+                            logger.debug(
+                                f"Match found but not finished: {event_home} vs {event_away} "
+                                f"({status_type})"
+                            )
+                            continue
+
+                        home_score = event.get("homeScore", {}).get("current")
+                        away_score = event.get("awayScore", {}).get("current")
+
+                        if home_score is not None and away_score is not None:
+                            logger.info(
+                                f"Sofascore: found {event_home} vs {event_away} "
+                                f"- {home_score}-{away_score}"
+                            )
+                            return {
+                                "home_score": int(home_score),
+                                "away_score": int(away_score),
+                                "status": "FINISHED",
+                            }
+
+            except Exception as e:
+                logger.debug(f"Sofascore error for {try_date}: {e}")
+                continue
+
+    logger.debug(f"Sofascore: no match found for {home_team} vs {away_team}")
+    return None
+
+
+async def _fetch_match_result_footballdata(
+    home_team: str,
+    away_team: str,
+    match_date: date,
+) -> Optional[dict[str, Any]]:
+    """Fetch match result from football-data.org API (major leagues only)."""
     # Search range: day before to day after (handles timezone issues)
     date_from = match_date - timedelta(days=1)
     date_to = match_date + timedelta(days=1)
@@ -123,47 +273,36 @@ async def fetch_match_result(
             )
 
             if response.status_code != 200:
-                logger.warning(
-                    f"Football data API returned {response.status_code}: {response.text[:200]}"
-                )
+                logger.debug(f"Football-data.org returned {response.status_code}")
                 return None
 
             data = response.json()
             matches = data.get("matches", [])
 
-            logger.info(
-                f"Searching for {home_team} vs {away_team} around {match_date}, "
-                f"found {len(matches)} matches in range {date_from} to {date_to}"
+            logger.debug(
+                f"Football-data.org: found {len(matches)} matches for {date_from} to {date_to}"
             )
 
-            # Try to find matching match
             for match in matches:
                 home_data = match.get("homeTeam", {})
                 away_data = match.get("awayTeam", {})
 
                 if _team_matches(home_team, home_data) and _team_matches(away_team, away_data):
                     score = match.get("score", {}).get("fullTime", {})
-                    logger.info(
-                        f"Found match: {home_data.get('name')} vs {away_data.get('name')} "
-                        f"- {score.get('home')}-{score.get('away')} ({match.get('status')})"
-                    )
-                    return {
-                        "home_score": score.get("home"),
-                        "away_score": score.get("away"),
-                        "status": match.get("status"),
-                    }
-
-            logger.info(f"No match found in football-data.org for {home_team} vs {away_team}")
+                    if match.get("status") == "FINISHED":
+                        logger.info(
+                            f"Football-data.org: found {home_data.get('name')} vs "
+                            f"{away_data.get('name')} - {score.get('home')}-{score.get('away')}"
+                        )
+                        return {
+                            "home_score": score.get("home"),
+                            "away_score": score.get("away"),
+                            "status": "FINISHED",
+                        }
 
     except Exception as e:
-        logger.error(f"Error fetching match result from football-data.org: {e}")
+        logger.debug(f"Football-data.org error: {e}")
 
-    # Fallback to TheSportsDB (covers more leagues)
-    result = await _fetch_match_result_thesportsdb(home_team, away_team, match_date)
-    if result:
-        return result
-
-    logger.warning(f"No match found for {home_team} vs {away_team} around {match_date}")
     return None
 
 
@@ -239,11 +378,18 @@ async def fetch_tennis_result(
     player2: str,
     match_date: date,
 ) -> Optional[dict[str, Any]]:
-    """Fetch tennis match result from ESPN API (tries both ATP and WTA).
+    """Fetch tennis match result from multiple sources.
 
-    Searches ±1 day to handle timezone differences.
+    Priority:
+    1. Sofascore (best coverage)
+    2. ESPN API (fallback)
     """
-    # Try multiple dates to handle timezone issues
+    # Try Sofascore first
+    result = await _fetch_tennis_result_sofascore(player1, player2, match_date)
+    if result:
+        return result
+
+    # Fallback to ESPN
     dates_to_try = [
         match_date,
         match_date - timedelta(days=1),
@@ -251,12 +397,97 @@ async def fetch_tennis_result(
     ]
 
     for try_date in dates_to_try:
-        result = await _fetch_tennis_result_for_date(player1, player2, try_date)
+        result = await _fetch_tennis_result_espn(player1, player2, try_date)
         if result:
             return result
 
     logger.warning(f"No tennis match found for {player1} vs {player2} around {match_date}")
     return None
+
+
+async def _fetch_tennis_result_sofascore(
+    player1: str,
+    player2: str,
+    match_date: date,
+) -> Optional[dict[str, Any]]:
+    """Fetch tennis result from Sofascore API."""
+    dates_to_try = [
+        match_date,
+        match_date - timedelta(days=1),
+        match_date + timedelta(days=1),
+    ]
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Accept": "application/json",
+    }
+
+    async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
+        for try_date in dates_to_try:
+            try:
+                date_str = try_date.strftime("%Y-%m-%d")
+                response = await client.get(f"{SOFASCORE_TENNIS_URL}/{date_str}")
+
+                if response.status_code != 200:
+                    continue
+
+                data = response.json()
+                events = data.get("events", [])
+
+                for event in events:
+                    event_p1 = event.get("homeTeam", {}).get("name", "")
+                    event_p2 = event.get("awayTeam", {}).get("name", "")
+
+                    # Check if players match (in either order)
+                    match_order1 = _player_matches(player1, event_p1) and _player_matches(
+                        player2, event_p2
+                    )
+                    match_order2 = _player_matches(player1, event_p2) and _player_matches(
+                        player2, event_p1
+                    )
+
+                    if not (match_order1 or match_order2):
+                        continue
+
+                    status = event.get("status", {})
+                    if status.get("type") != "finished":
+                        continue
+
+                    # Get set scores
+                    home_score = event.get("homeScore", {})
+                    away_score = event.get("awayScore", {})
+
+                    p1_sets = home_score.get("current", 0)
+                    p2_sets = away_score.get("current", 0)
+
+                    # Swap if player order was reversed
+                    if match_order2:
+                        p1_sets, p2_sets = p2_sets, p1_sets
+
+                    logger.info(
+                        f"Sofascore tennis: found {event_p1} vs {event_p2} - {p1_sets}-{p2_sets}"
+                    )
+
+                    return {
+                        "home_score": int(p1_sets),
+                        "away_score": int(p2_sets),
+                        "status": "FINISHED",
+                    }
+
+            except Exception as e:
+                logger.debug(f"Sofascore tennis error for {try_date}: {e}")
+                continue
+
+    return None
+
+
+async def _fetch_tennis_result_espn(
+    player1: str,
+    player2: str,
+    match_date: date,
+) -> Optional[dict[str, Any]]:
+    """Fetch tennis result from ESPN API (fallback)."""
+    return await _fetch_tennis_result_for_date(player1, player2, match_date)
 
 
 async def _fetch_tennis_result_for_date(
