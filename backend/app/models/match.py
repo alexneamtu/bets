@@ -67,6 +67,8 @@ class Prediction(BaseModel):
     expected_score: str
     expected_home_goals: float
     expected_away_goals: float
+    most_likely_score: str = ""
+    most_likely_score_probability: float = 0.0
 
 
 class Sentiment(BaseModel):
@@ -85,6 +87,7 @@ class Recommendation(BaseModel):
     recommended_bet: float
     advice: str
     confidence: str
+    kelly_fraction: float = 0.0
 
 
 class MatchAnalysis(BaseModel):

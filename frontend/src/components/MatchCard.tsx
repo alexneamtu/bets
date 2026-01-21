@@ -25,6 +25,40 @@ const STATUS_CONFIG: Record<MatchStatus, { icon: string; label: string; badgeCla
 
 // Cache analysis results in localStorage
 const ANALYSIS_CACHE_KEY = "match_analysis_cache";
+const CACHE_MAX_ENTRIES = 100;
+
+function cleanupExpiredCache(): void {
+  try {
+    const cache = JSON.parse(localStorage.getItem(ANALYSIS_CACHE_KEY) || "{}");
+    const now = Date.now();
+    let changed = false;
+
+    // Remove expired entries
+    for (const key of Object.keys(cache)) {
+      if (cache[key].expiresAt <= now) {
+        delete cache[key];
+        changed = true;
+      }
+    }
+
+    // If still too many entries, remove oldest
+    const entries = Object.entries(cache);
+    if (entries.length > CACHE_MAX_ENTRIES) {
+      entries.sort((a, b) => (a[1] as { expiresAt: number }).expiresAt - (b[1] as { expiresAt: number }).expiresAt);
+      const toRemove = entries.slice(0, entries.length - CACHE_MAX_ENTRIES);
+      for (const [key] of toRemove) {
+        delete cache[key];
+      }
+      changed = true;
+    }
+
+    if (changed) {
+      localStorage.setItem(ANALYSIS_CACHE_KEY, JSON.stringify(cache));
+    }
+  } catch {
+    // Ignore cache errors
+  }
+}
 
 function getAnalysisFromCache(matchId: number): AnalysisResult | null {
   try {
@@ -32,6 +66,10 @@ function getAnalysisFromCache(matchId: number): AnalysisResult | null {
     const cached = cache[matchId];
     if (cached && cached.expiresAt > Date.now()) {
       return cached.data;
+    }
+    // Cleanup expired entries periodically (1 in 10 cache reads)
+    if (Math.random() < 0.1) {
+      cleanupExpiredCache();
     }
   } catch {
     // Ignore cache errors

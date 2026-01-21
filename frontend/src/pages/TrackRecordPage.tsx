@@ -97,7 +97,7 @@ function TrackRecordPage() {
       total_picks: best.total_picks + alt.total_picks,
       total_pnl: best.total_pnl + alt.total_pnl,
       total_staked: best.total_staked + alt.total_staked,
-      roi: (best.total_pnl + alt.total_pnl) / (best.total_staked + alt.total_staked || 1),
+      roi: (best.total_pnl + alt.total_pnl) / ((best.total_staked + alt.total_staked) || 1),
     };
   };
 

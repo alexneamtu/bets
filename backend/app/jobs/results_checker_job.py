@@ -663,33 +663,40 @@ async def _update_daily_picks_results(
         if pick.best_bet_result != "pending" and pick.alt_result != "pending":
             continue
 
-        # Parse selections
-        best_bet_selections = json.loads(pick.best_bet_selections)
-        alt_selections = json.loads(pick.alt_selections)
+        try:
+            # Parse selections
+            best_bet_selections = json.loads(pick.best_bet_selections)
+            alt_selections = json.loads(pick.alt_selections)
 
-        # Calculate best bet result
-        best_bet_result, _ = calculate_ticket_result(best_bet_selections, match_results)
-        best_bet_pnl = calculate_pnl(best_bet_result, pick.best_bet_stake, pick.best_bet_odds)
+            # Calculate best bet result
+            best_bet_result, _ = calculate_ticket_result(best_bet_selections, match_results)
+            best_bet_pnl = calculate_pnl(best_bet_result, pick.best_bet_stake, pick.best_bet_odds)
 
-        # Calculate alternative result
-        alt_result, _ = calculate_ticket_result(alt_selections, match_results)
-        alt_pnl = calculate_pnl(alt_result, pick.alt_stake, pick.alt_odds)
+            # Calculate alternative result
+            alt_result, _ = calculate_ticket_result(alt_selections, match_results)
+            alt_pnl = calculate_pnl(alt_result, pick.alt_stake, pick.alt_odds)
 
-        # Update if either ticket has a final result
-        if best_bet_result != "pending" or alt_result != "pending":
-            await update_daily_pick_results(
-                session=session,
-                pick_date=pick.date,
-                best_bet_result=best_bet_result,
-                best_bet_pnl=best_bet_pnl,
-                alt_result=alt_result,
-                alt_pnl=alt_pnl,
-            )
-            logger.info(
-                f"Updated daily pick for {pick.date}: "
-                f"best_bet={best_bet_result} (PnL: {best_bet_pnl:.2f}), "
-                f"alt={alt_result} (PnL: {alt_pnl:.2f})"
-            )
+            # Update if either ticket has a final result
+            if best_bet_result != "pending" or alt_result != "pending":
+                await update_daily_pick_results(
+                    session=session,
+                    pick_date=pick.date,
+                    best_bet_result=best_bet_result,
+                    best_bet_pnl=best_bet_pnl,
+                    alt_result=alt_result,
+                    alt_pnl=alt_pnl,
+                )
+                logger.info(
+                    f"Updated daily pick for {pick.date}: "
+                    f"best_bet={best_bet_result} (PnL: {best_bet_pnl:.2f}), "
+                    f"alt={alt_result} (PnL: {alt_pnl:.2f})"
+                )
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse selections JSON for pick {pick.date}: {e}")
+            continue
+        except Exception as e:
+            logger.error(f"Failed to process pick {pick.date}: {e}")
+            continue
 
 
 async def run_results_checker_job() -> None:
