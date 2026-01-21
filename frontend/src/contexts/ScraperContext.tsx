@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useEffect, ReactNode } from "react";
+import { createContext, useState, useCallback, useEffect, ReactNode } from "react";
 import { triggerScraper, getJobStatus } from "../services/api";
 
 interface ScraperState {
@@ -27,7 +27,7 @@ const defaultSettings: Settings = {
   systemStakePerCombo: 5,
 };
 
-const ScraperContext = createContext<ScraperContextValue | null>(null);
+export const ScraperContext = createContext<ScraperContextValue | null>(null);
 
 export function ScraperProvider({ children, onScraperComplete }: { children: ReactNode; onScraperComplete?: () => void }) {
   const [scraperState, setScraperState] = useState<ScraperState>({
@@ -170,12 +170,4 @@ export function ScraperProvider({ children, onScraperComplete }: { children: Rea
       {children}
     </ScraperContext.Provider>
   );
-}
-
-export function useScraper() {
-  const context = useContext(ScraperContext);
-  if (!context) {
-    throw new Error("useScraper must be used within a ScraperProvider");
-  }
-  return context;
 }

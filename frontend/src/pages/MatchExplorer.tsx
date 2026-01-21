@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import MatchCard from "../components/MatchCard";
 import MatchCardSkeleton from "../components/MatchCardSkeleton";
 import { fetchMatches, triggerResultsChecker, getJobStatus } from "../services/api";
-import { useScraper } from "../contexts/ScraperContext";
+import { useScraper } from "../contexts/useScraper";
 import type { Match } from "../types";
 
 type SportFilter = "all" | "football" | "tennis";

@@ -12,7 +12,8 @@ import TrackRecordPage from "./pages/TrackRecordPage";
 import MatchExplorer from "./pages/MatchExplorer";
 import MatchResearch from "./pages/MatchResearch";
 import { setTokenGetter } from "./services/api";
-import { ScraperProvider, useScraper } from "./contexts/ScraperContext";
+import { ScraperProvider } from "./contexts/ScraperContext";
+import { useScraper } from "./contexts/useScraper";
 import "./App.css";
 
 // Navbar component with scraper indicator
