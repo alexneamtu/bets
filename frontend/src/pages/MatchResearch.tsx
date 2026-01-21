@@ -11,6 +11,7 @@ function MatchResearchPage() {
   const [research, setResearch] = useState<MatchResearchType | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [loading, setLoading] = useState(true);
+  const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -54,6 +55,20 @@ function MatchResearchPage() {
 
     loadData();
   }, [matchId]);
+
+  const handleAnalyze = async () => {
+    if (!matchId || analyzing) return;
+
+    setAnalyzing(true);
+    try {
+      const result = await analyzeMatch(parseInt(matchId, 10));
+      setAnalysis(result);
+    } catch (err) {
+      console.error("Failed to analyze:", err);
+    } finally {
+      setAnalyzing(false);
+    }
+  };
 
   const getSentimentIcon = (sentiment: string) => {
     switch (sentiment) {
@@ -114,6 +129,26 @@ function MatchResearchPage() {
               </p>
             </div>
           )}
+
+          {/* Analyze Button */}
+          <div className="mt-3">
+            <button
+              className="btn btn-primary btn-lg"
+              onClick={handleAnalyze}
+              disabled={analyzing}
+            >
+              {analyzing ? (
+                <>
+                  <span className="spinner-border spinner-border-sm me-2" />
+                  Analyzing...
+                </>
+              ) : analysis ? (
+                "Re-analyze"
+              ) : (
+                "Analyze Match"
+              )}
+            </button>
+          </div>
         </div>
       </div>
 
