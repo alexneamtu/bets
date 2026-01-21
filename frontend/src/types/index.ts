@@ -13,6 +13,7 @@ export interface Match {
   kickoff: string;
   league?: string;
   sport?: string;
+  status?: "scheduled" | "live" | "finished" | "canceled" | "postponed";
 }
 
 // Analysis types

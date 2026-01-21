@@ -14,12 +14,14 @@ const SPORT_ICONS: Record<string, string> = {
   tennis: "🎾",
 };
 
-type MatchStatus = "upcoming" | "live" | "completed";
+type MatchStatus = "upcoming" | "live" | "completed" | "canceled" | "postponed";
 
 const STATUS_CONFIG: Record<MatchStatus, { icon: string; label: string; badgeClass: string; borderClass: string }> = {
   upcoming: { icon: "🕐", label: "Upcoming", badgeClass: "bg-primary", borderClass: "border-primary" },
   live: { icon: "🔴", label: "Live", badgeClass: "bg-danger", borderClass: "border-danger" },
   completed: { icon: "✓", label: "Completed", badgeClass: "bg-secondary", borderClass: "border-secondary" },
+  canceled: { icon: "✗", label: "Canceled", badgeClass: "bg-dark", borderClass: "border-dark" },
+  postponed: { icon: "⏸", label: "Postponed", badgeClass: "bg-warning text-dark", borderClass: "border-warning" },
 };
 
 // Cache analysis results in localStorage
@@ -59,7 +61,19 @@ function MatchCard({ match }: MatchCardProps) {
   const sportIcon = SPORT_ICONS[match.sport || "football"] || "🏆";
 
   // Determine match status
-  const getMatchStatus = (): MatchStatus => {
+  const getMatchStatus = (analysisResult?: AnalysisResult | null): MatchStatus => {
+    // Check if match has explicit status from data source
+    if (match.status === "canceled") return "canceled";
+    if (match.status === "postponed") return "postponed";
+    if (match.status === "live") return "live";
+    if (match.status === "finished") return "completed";
+
+    // Check analysis result status for canceled/postponed
+    const resultStatus = analysisResult?.result?.status?.toLowerCase();
+    if (resultStatus?.includes("cancel") || resultStatus?.includes("abandon")) return "canceled";
+    if (resultStatus?.includes("postpon") || resultStatus?.includes("delay")) return "postponed";
+
+    // Fallback: determine from kickoff time
     try {
       let kickoffStr = match.kickoff;
       if (kickoffStr.endsWith("Z")) kickoffStr = kickoffStr.slice(0, -1);
@@ -76,8 +90,10 @@ function MatchCard({ match }: MatchCardProps) {
     }
   };
 
-  const matchStatus = getMatchStatus();
+  // Note: matchStatus is computed after analysis is loaded
+  const matchStatus = getMatchStatus(analysis);
   const isCompleted = matchStatus === "completed";
+  const isCanceledOrPostponed = matchStatus === "canceled" || matchStatus === "postponed";
   const statusConfig = STATUS_CONFIG[matchStatus];
 
   // Track if component is mounted to avoid state updates after unmount
@@ -200,14 +216,18 @@ function MatchCard({ match }: MatchCardProps) {
           <header className="row align-items-center">
             <div className="col-md-5">
               <div className="d-flex align-items-center gap-2">
-                <h5 className="card-title mb-0">{match.home_team}</h5>
+                <h5 className={`card-title mb-0 ${isCanceledOrPostponed ? "text-decoration-line-through text-muted" : ""}`}>
+                  {match.home_team}
+                </h5>
                 {/* Show score for completed matches */}
-                {analysis?.result && (
+                {analysis?.result && !isCanceledOrPostponed && (
                   <span className="badge bg-dark fs-6">
                     {analysis.result.home_score} - {analysis.result.away_score}
                   </span>
                 )}
-                <h5 className="card-title mb-0">{match.away_team}</h5>
+                <h5 className={`card-title mb-0 ${isCanceledOrPostponed ? "text-decoration-line-through text-muted" : ""}`}>
+                  {match.away_team}
+                </h5>
               </div>
               <small className="text-muted">
                 <time dateTime={match.kickoff}>
