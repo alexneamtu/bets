@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import ValueBadge from "./ValueBadge";
 import { analyzeMatch } from "../services/api";
 import { analysisQueue } from "../utils/fetchQueue";
-import { formatDateDisplay, formatDateFull, parseKickoff } from "../utils/dateUtils";
+import { formatDateDisplay, formatDateFull, parseKickoff, type MatchStatus } from "../utils/dateUtils";
 import type { Match, AnalysisResult, RecommendationAdvice } from "../types";
 
 interface MatchCardProps {
@@ -14,8 +14,6 @@ const SPORT_ICONS: Record<string, string> = {
   football: "⚽",
   tennis: "🎾",
 };
-
-type MatchStatus = "upcoming" | "live" | "completed" | "canceled" | "postponed";
 
 const STATUS_CONFIG: Record<MatchStatus, { icon: string; label: string; badgeClass: string }> = {
   upcoming: { icon: "🕐", label: "Upcoming", badgeClass: "bg-primary" },

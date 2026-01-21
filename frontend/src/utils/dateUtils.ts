@@ -2,29 +2,21 @@
  * Parse kickoff string handling timezone properly
  */
 export function parseKickoff(kickoff: string): Date {
+  if (!kickoff) {
+    return new Date();
+  }
   let kickoffStr = kickoff;
   // Remove Z suffix if present (treat as local time)
   if (kickoffStr.endsWith("Z")) {
     kickoffStr = kickoffStr.slice(0, -1);
   }
-  return new Date(kickoffStr);
-}
-
-/**
- * Format date as DD.MM.YYYY HH:MM
- */
-export function formatDateShort(kickoff: string): string {
-  try {
-    const date = parseKickoff(kickoff);
-    const day = date.getDate().toString().padStart(2, "0");
-    const month = (date.getMonth() + 1).toString().padStart(2, "0");
-    const year = date.getFullYear();
-    const hours = date.getHours().toString().padStart(2, "0");
-    const minutes = date.getMinutes().toString().padStart(2, "0");
-    return `${day}.${month}.${year} ${hours}:${minutes}`;
-  } catch {
-    return kickoff;
+  const date = new Date(kickoffStr);
+  // Return current date if parsing failed
+  if (isNaN(date.getTime())) {
+    console.warn(`Invalid kickoff date: ${kickoff}`);
+    return new Date();
   }
+  return date;
 }
 
 /**

@@ -304,6 +304,9 @@ class DailyPickSelection(BaseModel):
     match_id: Optional[int] = None
     kickoff: Optional[str] = None
     sport: Optional[str] = None
+    result: Optional[str] = None  # "won", "lost", "pending"
+    home_score: Optional[int] = None
+    away_score: Optional[int] = None
 
 
 class DailyPickTicket(BaseModel):

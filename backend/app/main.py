@@ -964,6 +964,24 @@ async def get_ticket_results_history(
 
 
 # Daily Picks Endpoints
+def _determine_bet_result(bet_code: str, home_score: int, away_score: int) -> str:
+    """Determine if a bet won based on bet code and scores."""
+    # Normalize bet code to handle various formats
+    code = bet_code.upper().strip() if bet_code else ""
+
+    # Home win codes: "1", "HOME", "PLAYER 1"
+    if code in ("1", "HOME", "PLAYER 1"):
+        return "won" if home_score > away_score else "lost"
+    # Draw codes: "X", "DRAW"
+    if code in ("X", "DRAW"):
+        return "won" if home_score == away_score else "lost"
+    # Away win codes: "2", "AWAY", "PLAYER 2"
+    if code in ("2", "AWAY", "PLAYER 2"):
+        return "won" if away_score > home_score else "lost"
+
+    return "pending"
+
+
 async def _enrich_picks_with_match_data(picks_data: Dict[str, Any]) -> Dict[str, Any]:
     """Enrich pick selections with match kickoff data and results."""
     from app.repositories.recommendation_repository import get_result_by_teams
@@ -972,6 +990,29 @@ async def _enrich_picks_with_match_data(picks_data: Dict[str, Any]) -> Dict[str,
         matches = await get_matches()
         match_lookup = {m.id: m for m in matches}
 
+        # Collect all team pairs to look up
+        team_pairs: list[tuple[str, str]] = []
+        for ticket_key in ["best_bet", "alternative"]:
+            if ticket_key in picks_data:
+                for sel in picks_data[ticket_key].get("selections", []):
+                    home_team = sel.get("home_team")
+                    away_team = sel.get("away_team")
+                    if home_team and away_team:
+                        team_pairs.append((home_team, away_team))
+
+        # Fetch all results in a single session
+        results_cache: Dict[tuple[str, str], Dict[str, Any]] = {}
+        if team_pairs:
+            try:
+                async with get_session() as session:
+                    for home_team, away_team in team_pairs:
+                        result = await get_result_by_teams(session, home_team, away_team)
+                        if result:
+                            results_cache[(home_team, away_team)] = result
+            except Exception as e:
+                logger.debug(f"Could not fetch results: {e}")
+
+        # Enrich selections with match data and results
         for ticket_key in ["best_bet", "alternative"]:
             if ticket_key in picks_data:
                 for sel in picks_data[ticket_key].get("selections", []):
@@ -983,38 +1024,19 @@ async def _enrich_picks_with_match_data(picks_data: Dict[str, Any]) -> Dict[str,
                         if not sel.get("sport"):
                             sel["sport"] = match.sport
 
-                    # Get match result and calculate if bet won
+                    # Apply cached result
                     home_team = sel.get("home_team")
                     away_team = sel.get("away_team")
                     if home_team and away_team:
-                        try:
-                            async with get_session() as session:
-                                result = await get_result_by_teams(session, home_team, away_team)
-                                if result and result.get("home_score") is not None:
-                                    home_score = result["home_score"]
-                                    away_score = result["away_score"]
-                                    bet_code = sel.get("bet_code", "")
+                        result = results_cache.get((home_team, away_team))
+                        if result and result.get("home_score") is not None:
+                            home_score = result["home_score"]
+                            away_score = result["away_score"]
+                            bet_code = sel.get("bet_code", "")
 
-                                    # Determine if bet won
-                                    sel_result = "pending"
-                                    if bet_code == "1" and home_score > away_score:
-                                        sel_result = "won"
-                                    elif bet_code == "1" and home_score <= away_score:
-                                        sel_result = "lost"
-                                    elif bet_code == "X" and home_score == away_score:
-                                        sel_result = "won"
-                                    elif bet_code == "X" and home_score != away_score:
-                                        sel_result = "lost"
-                                    elif bet_code == "2" and away_score > home_score:
-                                        sel_result = "won"
-                                    elif bet_code == "2" and away_score <= home_score:
-                                        sel_result = "lost"
-
-                                    sel["result"] = sel_result
-                                    sel["home_score"] = home_score
-                                    sel["away_score"] = away_score
-                        except Exception as e:
-                            logger.debug(f"Could not get result for {home_team} vs {away_team}: {e}")
+                            sel["result"] = _determine_bet_result(bet_code, home_score, away_score)
+                            sel["home_score"] = home_score
+                            sel["away_score"] = away_score
     except Exception as e:
         logger.warning(f"Failed to enrich picks with match data: {e}")
 
