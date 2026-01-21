@@ -965,7 +965,9 @@ async def get_ticket_results_history(
 
 # Daily Picks Endpoints
 async def _enrich_picks_with_match_data(picks_data: Dict[str, Any]) -> Dict[str, Any]:
-    """Enrich pick selections with match kickoff data."""
+    """Enrich pick selections with match kickoff data and results."""
+    from app.repositories.analysis_repository import get_analysis_by_match_id
+
     try:
         matches = await get_matches()
         match_lookup = {m.id: m for m in matches}
@@ -980,6 +982,37 @@ async def _enrich_picks_with_match_data(picks_data: Dict[str, Any]) -> Dict[str,
                             sel["kickoff"] = match.kickoff
                         if not sel.get("sport"):
                             sel["sport"] = match.sport
+
+                    # Get match result and calculate if bet won
+                    if match_id:
+                        try:
+                            async with get_session() as session:
+                                analysis = await get_analysis_by_match_id(session, match_id)
+                                if analysis and analysis.home_score is not None:
+                                    home_score = analysis.home_score
+                                    away_score = analysis.away_score
+                                    bet_code = sel.get("bet_code", "")
+
+                                    # Determine if bet won
+                                    sel_result = "pending"
+                                    if bet_code == "1" and home_score > away_score:
+                                        sel_result = "won"
+                                    elif bet_code == "1" and home_score <= away_score:
+                                        sel_result = "lost"
+                                    elif bet_code == "X" and home_score == away_score:
+                                        sel_result = "won"
+                                    elif bet_code == "X" and home_score != away_score:
+                                        sel_result = "lost"
+                                    elif bet_code == "2" and away_score > home_score:
+                                        sel_result = "won"
+                                    elif bet_code == "2" and away_score <= home_score:
+                                        sel_result = "lost"
+
+                                    sel["result"] = sel_result
+                                    sel["home_score"] = home_score
+                                    sel["away_score"] = away_score
+                        except Exception as e:
+                            logger.debug(f"Could not get result for match {match_id}: {e}")
     except Exception as e:
         logger.warning(f"Failed to enrich picks with match data: {e}")
 

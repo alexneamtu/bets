@@ -30,10 +30,24 @@ const STATUS_CONFIG: Record<MatchStatus, { icon: string; className: string }> = 
   postponed: { icon: "⏸", className: "text-warning" },
 };
 
-const getMatchStatusInfo = (kickoff?: string): { status: MatchStatus; icon: string; className: string } => {
-  if (!kickoff) return { status: "upcoming", ...STATUS_CONFIG.upcoming };
-  const status = getMatchStatusFromKickoff(kickoff);
-  return { status, ...STATUS_CONFIG[status] };
+const getSelectionStatusInfo = (
+  sel: { kickoff?: string; result?: string }
+): { icon: string; className: string; tooltip: string } => {
+  // If we have a result, show won/lost
+  if (sel.result && sel.result !== "pending") {
+    if (sel.result === "won") {
+      return { icon: "✓", className: "text-success", tooltip: "Bet Won" };
+    }
+    return { icon: "✗", className: "text-danger", tooltip: "Bet Lost" };
+  }
+
+  // Otherwise show time-based status
+  if (!sel.kickoff) {
+    return { icon: "🕐", className: "text-primary", tooltip: "Upcoming" };
+  }
+  const status = getMatchStatusFromKickoff(sel.kickoff);
+  const config = STATUS_CONFIG[status];
+  return { icon: config.icon, className: config.className, tooltip: status.charAt(0).toUpperCase() + status.slice(1) };
 };
 
 function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingPlaced }: TicketCardProps) {
@@ -99,7 +113,7 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
         {/* Selections */}
         <div className="mb-3">
           {ticket.selections.map((sel, idx) => {
-            const statusInfo = getMatchStatusInfo(sel.kickoff);
+            const statusInfo = getSelectionStatusInfo(sel);
             const sportIcon = SPORT_ICONS[sel.sport || "football"] || "🏆";
 
             return (
@@ -111,7 +125,7 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
                   <div className="fw-semibold">
                     <span
                       className={statusInfo.className}
-                      title={sel.kickoff ? formatDateFull(sel.kickoff) : statusInfo.status}
+                      title={sel.kickoff ? `${statusInfo.tooltip} - ${formatDateFull(sel.kickoff)}` : statusInfo.tooltip}
                       style={{ cursor: "help" }}
                     >
                       {statusInfo.icon}
@@ -119,9 +133,17 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
                     {sel.match_id ? (
                       <Link to={`/match/${sel.match_id}`} className="text-decoration-none text-dark">
                         {sel.home_team} vs {sel.away_team}
+                        {sel.home_score !== undefined && sel.away_score !== undefined && (
+                          <span className="ms-2 text-muted">({sel.home_score}-{sel.away_score})</span>
+                        )}
                       </Link>
                     ) : (
-                      <>{sel.home_team} vs {sel.away_team}</>
+                      <>
+                        {sel.home_team} vs {sel.away_team}
+                        {sel.home_score !== undefined && sel.away_score !== undefined && (
+                          <span className="ms-2 text-muted">({sel.home_score}-{sel.away_score})</span>
+                        )}
+                      </>
                     )}
                   </div>
                   <small className="text-muted">

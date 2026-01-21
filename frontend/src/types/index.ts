@@ -175,6 +175,9 @@ export interface DailyPickSelection {
   match_id?: number;
   kickoff?: string;
   sport?: string;
+  result?: "won" | "lost" | "pending";
+  home_score?: number;
+  away_score?: number;
 }
 
 export interface DailyPickTicket {
