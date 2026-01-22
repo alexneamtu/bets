@@ -363,18 +363,22 @@ async def get_all_matches(
     - sport: Filter by sport type (football, tennis, or all/none for both)
     - status: Filter by status (upcoming, live, completed, or all)
     """
-    from datetime import datetime
+    from datetime import datetime, timezone
 
     # Match duration estimate (3 hours covers football 90min + halftime + extra time + tennis matches)
     match_duration_hours = 3
 
     def parse_kickoff(kickoff_str: str) -> datetime | None:
-        """Parse kickoff string to datetime."""
+        """Parse kickoff string to datetime, ensuring timezone-aware result."""
         try:
-            # Handle ISO format with Z suffix
+            # Handle ISO format with Z suffix (convert to +00:00 for fromisoformat)
             if kickoff_str.endswith("Z"):
-                kickoff_str = kickoff_str[:-1]
-            return datetime.fromisoformat(kickoff_str)
+                kickoff_str = kickoff_str[:-1] + "+00:00"
+            dt = datetime.fromisoformat(kickoff_str)
+            # If naive datetime, assume UTC
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt
         except (ValueError, TypeError):
             return None
 
@@ -396,7 +400,7 @@ async def get_all_matches(
 
         # Filter by status if specified
         if status and status != "all":
-            now = datetime.now()  # Use local time since kickoffs are stored in local time
+            now = datetime.now(timezone.utc)  # Use UTC since kickoffs are now timezone-aware
             if status == "upcoming":
                 matches = [
                     m
