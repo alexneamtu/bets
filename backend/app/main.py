@@ -5,6 +5,8 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Dict, Optional, cast
 
+from cachetools import TTLCache
+
 import sentry_sdk
 from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -91,27 +93,41 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     shutdown_scheduler()
 
 
-# Module-level cache for match lookup with lock for thread safety
-_matches_by_id: Dict[int, Match] = {}
+# Module-level cache for match lookup with TTL and size limit
+# TTL=900 (15 min), maxsize=500 matches
+_matches_by_id: TTLCache[int, Match] = TTLCache(maxsize=500, ttl=900)
 _matches_cache_lock = asyncio.Lock()
+_cache_last_populated: float = 0
 
 
 async def get_match_by_id(match_id: int) -> Match:
     """Get single match efficiently without fetching all matches if cached."""
-    # Check in-memory cache first (read without lock is safe)
-    if match_id in _matches_by_id:
+    global _cache_last_populated
+
+    # Check in-memory cache first (read without lock is safe for TTLCache)
+    try:
         return _matches_by_id[match_id]
+    except KeyError:
+        pass
 
     # Fetch all and populate cache with lock to prevent race conditions
     async with _matches_cache_lock:
         # Double-check after acquiring lock
-        if match_id in _matches_by_id:
+        try:
             return _matches_by_id[match_id]
+        except KeyError:
+            pass
+
+        # Avoid re-fetching too frequently (minimum 60 seconds between full fetches)
+        now = time.time()
+        if now - _cache_last_populated < 60:
+            raise HTTPException(status_code=404, detail=f"Match {match_id} not found")
 
         matches = await get_matches()
         _matches_by_id.clear()
         for match in matches:
             _matches_by_id[match.id] = match
+        _cache_last_populated = now
 
     if match_id not in _matches_by_id:
         raise HTTPException(status_code=404, detail=f"Match {match_id} not found")

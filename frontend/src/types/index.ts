@@ -184,6 +184,7 @@ export interface DailyPickSelection {
   result?: "won" | "lost" | "pending";
   home_score?: number;
   away_score?: number;
+  key_factors?: string[];
 }
 
 export interface DailyPickTicket {

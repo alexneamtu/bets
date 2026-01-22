@@ -18,6 +18,7 @@ from app.repositories.recommendation_repository import (
     get_pending_results,
     get_profit_summary,
     update_recommendation_result,
+    void_expired_recommendations,
 )
 from app.services.daily_pick_service import calculate_pnl, calculate_ticket_result
 from app.services.scheduler_service import get_scheduler
@@ -827,11 +828,12 @@ async def run_results_checker_job() -> None:
 
             # Process each recommendation
             for rec in pending_recs:
-                # Fetch match result from API
+                # Fetch match result from API - use kickoff date, not recommendation date
+                match_date = rec.kickoff.date() if rec.kickoff else rec.date
                 match_result = await fetch_match_result(
                     rec.home_team,
                     rec.away_team,
-                    rec.date,
+                    match_date,
                 )
 
                 # Add delay to avoid API rate limiting
@@ -880,6 +882,11 @@ async def run_results_checker_job() -> None:
                         "edge_percent": float(rec.edge_percent),
                     }
                 )
+
+            # Void any expired recommendations that couldn't get results
+            voided_recs = await void_expired_recommendations(session)
+            if voided_recs:
+                logger.info(f"Voided {len(voided_recs)} expired picks that couldn't get results")
 
             # Get monthly profit summary
             first_of_month = date.today().replace(day=1)
@@ -944,11 +951,12 @@ async def run_results_checker_job_with_progress(
                 progress = 15 + int((i / total) * 65)
                 update_progress(progress, f"Checking {rec.home_team} vs {rec.away_team}...")
 
-                # Fetch match result from API
+                # Fetch match result from API - use kickoff date, not recommendation date
+                match_date = rec.kickoff.date() if rec.kickoff else rec.date
                 match_result = await fetch_match_result(
                     rec.home_team,
                     rec.away_team,
-                    rec.date,
+                    match_date,
                 )
 
                 # Add delay to avoid API rate limiting
@@ -1005,6 +1013,13 @@ async def run_results_checker_job_with_progress(
                         "edge_percent": float(rec.edge_percent),
                     }
                 )
+
+            # Void any expired recommendations that couldn't get results
+            update_progress(82, "Voiding expired picks...")
+            voided_recs = await void_expired_recommendations(session)
+            if voided_recs:
+                void_count += len(voided_recs)
+                logger.info(f"Voided {len(voided_recs)} expired picks that couldn't get results")
 
             # Get monthly profit summary
             update_progress(85, "Calculating profit summary...")

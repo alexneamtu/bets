@@ -36,6 +36,7 @@ def generate_daily_picks(
                 "match_id": bet.get("match_id"),
                 "kickoff": bet.get("kickoff"),
                 "sport": bet.get("sport"),
+                "key_factors": bet.get("key_factors", []),
             }
         )
 
@@ -67,6 +68,7 @@ def generate_daily_picks(
                     "match_id": bet.get("match_id"),
                     "kickoff": bet.get("kickoff"),
                     "sport": bet.get("sport"),
+                    "key_factors": bet.get("key_factors", []),
                 }
             )
 
@@ -107,6 +109,7 @@ def generate_daily_picks(
                     "match_id": bet.get("match_id"),
                     "kickoff": bet.get("kickoff"),
                     "sport": bet.get("sport"),
+                    "key_factors": bet.get("key_factors", []),
                 }
             )
 

@@ -89,7 +89,7 @@ async def update_recommendation_result(
         rec.away_score = away_score
         rec.outcome = outcome
         rec.profit_ron = profit_ron
-        rec.result_checked_at = datetime.now(timezone.utc)
+        rec.result_checked_at = datetime.now(timezone.utc).replace(tzinfo=None)
         await session.commit()
 
 
@@ -165,15 +165,28 @@ async def get_result_by_teams(
 async def get_results_by_teams_batch(
     session: AsyncSession,
     team_pairs: list[tuple[str, str]],
+    max_pairs: int = 100,
 ) -> dict[tuple[str, str], dict[str, Any]]:
     """Batch lookup of stored results for multiple matches by team names.
 
     This avoids N+1 query issues by fetching all results in a single query.
+
+    Args:
+        session: Database session
+        team_pairs: List of (home_team, away_team) tuples
+        max_pairs: Maximum number of pairs to query (prevents query complexity attacks)
     """
     from sqlalchemy import and_, or_
 
     if not team_pairs:
         return {}
+
+    # Limit pairs to prevent unbounded query complexity
+    if len(team_pairs) > max_pairs:
+        logger.warning(
+            f"team_pairs exceeds max ({len(team_pairs)} > {max_pairs}), truncating"
+        )
+        team_pairs = team_pairs[:max_pairs]
 
     # Build OR conditions for all team pairs
     conditions = [
@@ -202,6 +215,50 @@ async def get_results_by_teams_batch(
             }
 
     return results
+
+
+async def void_expired_recommendations(
+    session: AsyncSession,
+    expiration_hours: int = 48,
+) -> list[Recommendation]:
+    """Void recommendations that have been pending for too long.
+
+    Picks that remain unsettled after expiration_hours are voided to prevent
+    them from staying in pending state indefinitely when results can't be fetched.
+
+    Args:
+        session: Database session
+        expiration_hours: Hours after kickoff before voiding (default: 48)
+
+    Returns:
+        List of voided recommendations
+    """
+    from datetime import timedelta
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    expiration_cutoff = now - timedelta(hours=expiration_hours)
+
+    # Find pending recommendations older than expiration cutoff
+    stmt = select(Recommendation).where(
+        Recommendation.outcome.is_(None),
+        Recommendation.kickoff < expiration_cutoff,
+    )
+    result = await session.execute(stmt)
+    expired_recs = list(result.scalars().all())
+
+    if not expired_recs:
+        return []
+
+    # Void each expired recommendation
+    for rec in expired_recs:
+        rec.outcome = "void"
+        rec.profit_ron = 0.0
+        rec.result_checked_at = now
+
+    await session.commit()
+    logger.info(f"Voided {len(expired_recs)} expired recommendations")
+
+    return expired_recs
 
 
 async def get_profit_summary(

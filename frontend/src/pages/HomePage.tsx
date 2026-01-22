@@ -211,10 +211,10 @@ function HomePage() {
                 <table className="table table-hover">
                   <thead className="table-light">
                     <tr>
-                      <th>Date</th>
-                      <th>Best Bet</th>
-                      <th>Alternative</th>
-                      <th className="text-end">Total P/L</th>
+                      <th scope="col">Date</th>
+                      <th scope="col">Best Bet</th>
+                      <th scope="col">Alternative</th>
+                      <th scope="col" className="text-end">Total P/L</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -285,6 +285,83 @@ function HomePage() {
           )}
         </>
       )}
+
+      {/* How It Works Section */}
+      <section className="mb-5">
+        <div className="card">
+          <div
+            className="card-header bg-white d-flex justify-content-between align-items-center"
+            style={{ cursor: "pointer" }}
+            onClick={() => {
+              const content = document.getElementById("how-it-works-content");
+              const icon = document.getElementById("how-it-works-icon");
+              if (content && icon) {
+                const isExpanded = content.classList.contains("show");
+                content.classList.toggle("show");
+                icon.textContent = isExpanded ? "+" : "-";
+              }
+            }}
+            role="button"
+            tabIndex={0}
+            aria-expanded="false"
+            aria-controls="how-it-works-content"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                const content = document.getElementById("how-it-works-content");
+                const icon = document.getElementById("how-it-works-icon");
+                if (content && icon) {
+                  const isExpanded = content.classList.contains("show");
+                  content.classList.toggle("show");
+                  icon.textContent = isExpanded ? "+" : "-";
+                }
+              }
+            }}
+          >
+            <h5 className="mb-0">How It Works</h5>
+            <span id="how-it-works-icon" className="fs-4 text-muted">+</span>
+          </div>
+          <div id="how-it-works-content" className="collapse">
+            <div className="card-body">
+              <div className="row g-4">
+                <div className="col-md-4">
+                  <h6 className="fw-bold">What is Value Betting?</h6>
+                  <p className="text-muted small mb-0">
+                    Value betting means placing bets where the probability of winning
+                    is higher than the odds suggest. When our model estimates a 60%
+                    chance of winning but the bookmaker offers odds implying only 50%,
+                    that&apos;s a value bet with a positive expected return.
+                  </p>
+                </div>
+                <div className="col-md-4">
+                  <h6 className="fw-bold">Understanding Edge %</h6>
+                  <p className="text-muted small mb-0">
+                    The edge percentage shows how much better our estimated probability
+                    is compared to the bookmaker&apos;s implied probability. A 10% edge
+                    means we believe the true chance of winning is 10 percentage points
+                    higher than the odds suggest. Higher edge = better value.
+                  </p>
+                </div>
+                <div className="col-md-4">
+                  <h6 className="fw-bold">How Predictions Work</h6>
+                  <p className="text-muted small mb-0">
+                    We use statistical models (Dixon-Coles for football, Elo for tennis)
+                    to estimate match probabilities based on historical performance.
+                    These are compared against live bookmaker odds to find value bets
+                    where the market has mispriced the outcome.
+                  </p>
+                </div>
+              </div>
+              <hr className="my-3" />
+              <p className="text-muted small mb-0 text-center">
+                <strong>Remember:</strong> Even positive expected value bets can lose.
+                Value betting is a long-term strategy that requires discipline and
+                proper bankroll management. Past performance does not guarantee future results.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Footer */}
       <footer className="mt-5 pt-4 border-top text-center text-muted">

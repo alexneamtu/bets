@@ -121,7 +121,7 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
                 key={selectionKey}
                 className="d-flex justify-content-between align-items-center py-2 border-bottom"
               >
-                <div>
+                <div className="flex-grow-1">
                   <div className="fw-semibold">
                     <span
                       className={statusInfo.className}
@@ -152,6 +152,22 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
                       <span className="ms-2">• {formatDateDisplay(sel.kickoff)}</span>
                     )}
                   </small>
+                  {sel.key_factors && sel.key_factors.length > 0 && (
+                    <div className="mt-1">
+                      <small className="text-info" style={{ fontSize: "0.75rem" }}>
+                        {sel.key_factors.slice(0, 2).join(" • ")}
+                        {sel.key_factors.length > 2 && (
+                          <span
+                            className="ms-1"
+                            title={sel.key_factors.join("\n")}
+                            style={{ cursor: "help" }}
+                          >
+                            (+{sel.key_factors.length - 2} more)
+                          </span>
+                        )}
+                      </small>
+                    </div>
+                  )}
                 </div>
                 <span className="badge bg-success">
                   +{sel.edge_percent.toFixed(1)}%
