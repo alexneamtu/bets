@@ -116,7 +116,8 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
             for idx, match in enumerate(matches):
                 home_team = match.get("home_team", "")
                 away_team = match.get("away_team", "")
-                match_id = match.get("match_id", idx + 1)
+                # Use match_id if present and not None, otherwise use index + 1
+                match_id = match.get("match_id") or (idx + 1)
 
                 if home_team and away_team:
                     try:

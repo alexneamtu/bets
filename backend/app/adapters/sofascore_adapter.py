@@ -364,7 +364,9 @@ async def _fetch_football_thesportsdb(
                     country = event.get("strCountry", "")
                     league = f"{country} - {league_name}" if country else league_name
 
+                    # Use thesportsdb_id as sofascore_id for merge compatibility
                     match_data = {
+                        "sofascore_id": int(event_id),  # Used as match_id by merger
                         "thesportsdb_id": event_id,
                         "home_team": event.get("strHomeTeam", "Unknown"),
                         "away_team": event.get("strAwayTeam", "Unknown"),
@@ -480,7 +482,9 @@ async def _fetch_football_espn(
                     # Get league name
                     league = data.get("leagues", [{}])[0].get("name", league_id)
 
+                    # Use espn_id as sofascore_id for merge compatibility
                     match_data = {
+                        "sofascore_id": int(event_id),  # Used as match_id by merger
                         "espn_id": event_id,
                         "home_team": home_team,
                         "away_team": away_team,
@@ -589,7 +593,9 @@ async def _fetch_tennis_espn(
                     # Get tournament name
                     tournament = event.get("name", "Tennis")
 
+                    # Use espn_id as sofascore_id for merge compatibility
                     match_data = {
+                        "sofascore_id": int(event_id),  # Used as match_id by merger
                         "espn_id": event_id,
                         "player1": player1,
                         "player2": player2,
