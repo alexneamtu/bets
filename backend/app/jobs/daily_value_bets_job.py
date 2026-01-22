@@ -4,10 +4,13 @@ Data Flow:
 1. Fetch matches from SofaScore (correct team names, leagues, kickoff times)
 2. Scrape odds from Superbet (betting odds only)
 3. Merge matches with odds using fuzzy team name matching
-4. Find value bets using Dixon-Coles model
-5. Enhance with LLM news research
+4. Fetch LLM research for all matches (BEFORE bet selection)
+5. Find value bets using Dixon-Coles model + research adjustments
 6. Generate and save daily picks
 7. Send Telegram notification
+
+Note: Research now INFLUENCES bet selection, not just display.
+Tipster consensus and negative news can adjust model probabilities.
 """
 
 import logging
@@ -97,50 +100,66 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
             logger.error(f"Failed to save matches to database: {e}", exc_info=True)
             raise
 
-        # 6. Update team ratings from accumulated historical data
-        update_progress(70, "Updating team ratings...")
+        # 5. Update team ratings from accumulated historical data
+        update_progress(65, "Updating team ratings...")
         teams_updated = await update_team_ratings_from_history()
         logger.info(f"Updated ratings for {teams_updated} teams from historical data")
 
-        # 7. Find football value bets (70-80%)
-        update_progress(75, "Finding football value bets...")
-        value_bets = find_value_bets(matches) if matches else []
-        logger.info(f"Found {len(value_bets)} football value bets")
+        # 6. Fetch research for ALL matches BEFORE bet selection (65-80%)
+        # This allows research to INFLUENCE bet selection, not just display
+        update_progress(68, "Fetching match research (influences bet selection)...")
+        research_data: dict[str, Any] = {}
+        research_count = 0
+
+        if matches:
+            total_matches = len(matches)
+            for idx, match in enumerate(matches):
+                home_team = match.get("home_team", "")
+                away_team = match.get("away_team", "")
+                match_id = match.get("match_id", idx + 1)
+
+                if home_team and away_team:
+                    try:
+                        research = await fetch_match_research(
+                            match_id,
+                            home_team,
+                            away_team,
+                        )
+                        match_key = f"{home_team}:{away_team}"
+                        research_data[match_key] = research
+                        research_count += 1
+
+                        # Log if research has useful data
+                        if research.tipster_predictions:
+                            logger.info(
+                                f"Research for {home_team} vs {away_team}: "
+                                f"{len(research.tipster_predictions)} tipster predictions, "
+                                f"consensus: {research.consensus}"
+                            )
+                    except Exception as e:
+                        logger.warning(
+                            f"Failed to get research for {home_team} vs {away_team}: {e}"
+                        )
+
+                # Update progress
+                if total_matches > 0:
+                    research_progress = 68 + int((idx + 1) / total_matches * 12)
+                    update_progress(
+                        research_progress, f"Fetching research ({idx + 1}/{total_matches})"
+                    )
+
+        logger.info(f"Fetched research for {research_count} matches")
+        update_progress(80, f"Research fetched for {research_count} matches")
+
+        # 7. Find football value bets with research integration (80-85%)
+        update_progress(82, "Finding football value bets (with research)...")
+        value_bets = find_value_bets(matches, research_data=research_data) if matches else []
+        logger.info(f"Found {len(value_bets)} football value bets (research-adjusted)")
 
         # 8. Find tennis value bets
-        update_progress(80, "Finding tennis value bets...")
+        update_progress(85, "Finding tennis value bets...")
         tennis_value_bets = find_tennis_value_bets(tennis_matches) if tennis_matches else []
         logger.info(f"Found {len(tennis_value_bets)} tennis value bets")
-
-        # 9. Enhance top bets with LLM news (80-95%)
-        update_progress(85, "Fetching match research...")
-        for idx, bet in enumerate(value_bets):
-            try:
-                research = await fetch_match_research(
-                    bet.match_id,
-                    bet.home_team,
-                    bet.away_team,
-                )
-                if research.key_factors:
-                    bet.key_factors = research.key_factors[:2]
-                if research.news_items:
-                    negative_news = [
-                        n.headline
-                        for n in research.news_items
-                        if n.sentiment == "negative" and n.category in ("injury", "suspension")
-                    ]
-                    if negative_news:
-                        bet.news_summary = "; ".join(negative_news[:2])
-            except Exception as e:
-                logger.warning(
-                    f"Failed to get research for {bet.home_team} vs {bet.away_team}: {e}"
-                )
-            # Update progress based on research fetching
-            if value_bets and len(value_bets) > 0:
-                research_progress = 85 + int((idx + 1) / len(value_bets) * 10)
-                update_progress(
-                    research_progress, f"Fetching research ({idx + 1}/{len(value_bets)})"
-                )
 
         # 10. Generate and save daily picks
         update_progress(92, "Generating daily picks...")
