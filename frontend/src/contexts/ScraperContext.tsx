@@ -1,33 +1,15 @@
-import { createContext, useState, useCallback, useEffect, ReactNode } from "react";
+import { useState, useCallback, useEffect, ReactNode } from "react";
 import { triggerScraper, getJobStatus } from "../services/api";
+import {
+  ScraperContext,
+  ScraperState,
+  Settings,
+  defaultSettings,
+} from "./scraperContextValue";
 
-interface ScraperState {
-  isRunning: boolean;
-  progress: number;
-  message: string;
-  error: string | null;
-  jobId: string | null;
-}
-
-interface Settings {
-  ticketStake: number;
-  systemStakePerCombo: number;
-}
-
-interface ScraperContextValue {
-  scraperState: ScraperState;
-  settings: Settings;
-  startScraper: () => Promise<void>;
-  updateSettings: (settings: Partial<Settings>) => void;
-  clearError: () => void;
-}
-
-const defaultSettings: Settings = {
-  ticketStake: 20,
-  systemStakePerCombo: 5,
-};
-
-export const ScraperContext = createContext<ScraperContextValue | null>(null);
+// Re-export context for consumers
+export { ScraperContext } from "./scraperContextValue";
+export type { ScraperContextValue, ScraperState, Settings } from "./scraperContextValue";
 
 export function ScraperProvider({ children, onScraperComplete }: { children: ReactNode; onScraperComplete?: () => void }) {
   const [scraperState, setScraperState] = useState<ScraperState>({
