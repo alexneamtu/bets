@@ -1,12 +1,17 @@
 {
   "summary": {
-    "period_start": "2026-01-15",
+    "period_start": "2026-01-21",
     "period_end": "2026-01-21",
-    "total_picks": 6,
-    "won": 5,
-    "lost": 1,
+    "total_picks": 1,
+    "won": 1,
+    "lost": 0,
     "void": 0,
-    "accuracy": 83.33333333333334
+    "accuracy": 100.0,
+    "stake_per_bet": 10.0,
+    "total_staked": 10.0,
+    "net_profit": 15.0,
+    "roi_percent": 150.0,
+    "avg_odds": 2.5
   },
   "daily_results": [
     {
@@ -27,111 +32,6 @@
         }
       ],
       "accuracy": 100.0
-    },
-    {
-      "date": "2026-01-20",
-      "matches": 1,
-      "picks": 1,
-      "won": 1,
-      "lost": 0,
-      "void": 0,
-      "details": [
-        {
-          "match": "Melbourne Victory vs Western Sydney Wanderers FC",
-          "pick": "Home",
-          "odds": 2.5,
-          "edge": 7.08,
-          "result": "4-1",
-          "outcome": "won"
-        }
-      ],
-      "accuracy": 100.0
-    },
-    {
-      "date": "2026-01-19",
-      "matches": 1,
-      "picks": 1,
-      "won": 1,
-      "lost": 0,
-      "void": 0,
-      "details": [
-        {
-          "match": "Melbourne Victory vs Western Sydney Wanderers FC",
-          "pick": "Home",
-          "odds": 3.0,
-          "edge": 13.74,
-          "result": "4-1",
-          "outcome": "won"
-        }
-      ],
-      "accuracy": 100.0
-    },
-    {
-      "date": "2026-01-18",
-      "matches": 1,
-      "picks": 1,
-      "won": 0,
-      "lost": 1,
-      "void": 0,
-      "details": [
-        {
-          "match": "Melbourne Victory vs Western Sydney Wanderers FC",
-          "pick": "Away",
-          "odds": 4.5,
-          "edge": 7.35,
-          "result": "4-1",
-          "outcome": "lost"
-        }
-      ],
-      "accuracy": 0.0
-    },
-    {
-      "date": "2026-01-17",
-      "matches": 1,
-      "picks": 1,
-      "won": 1,
-      "lost": 0,
-      "void": 0,
-      "details": [
-        {
-          "match": "Melbourne Victory vs Western Sydney Wanderers FC",
-          "pick": "Home",
-          "odds": 5.5,
-          "edge": 28.89,
-          "result": "4-1",
-          "outcome": "won"
-        }
-      ],
-      "accuracy": 100.0
-    },
-    {
-      "date": "2026-01-16",
-      "matches": 1,
-      "picks": 1,
-      "won": 1,
-      "lost": 0,
-      "void": 0,
-      "details": [
-        {
-          "match": "Melbourne Victory vs Western Sydney Wanderers FC",
-          "pick": "Home",
-          "odds": 3.0,
-          "edge": 13.74,
-          "result": "4-1",
-          "outcome": "won"
-        }
-      ],
-      "accuracy": 100.0
-    },
-    {
-      "date": "2026-01-15",
-      "matches": 1,
-      "picks": 0,
-      "won": 0,
-      "lost": 0,
-      "void": 0,
-      "details": [],
-      "accuracy": 0.0
     }
   ]
 }
