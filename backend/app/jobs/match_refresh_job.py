@@ -39,39 +39,53 @@ async def run_match_refresh_job() -> dict[str, Any]:
             cached_football, _ = await repo.load_matches("football")
             cached_tennis, _ = await repo.load_matches("tennis")
 
-            # Build lookup maps for existing matches with odds
-            football_odds_map: dict[tuple[str, str], dict[str, Any]] = {}
+            # Build lookup maps for existing matches with odds and match_id
+            football_cache_map: dict[tuple[str, str], dict[str, Any]] = {}
             for match in cached_football:
                 key = (match.get("home_team", ""), match.get("away_team", ""))
+                cached_data: dict[str, Any] = {}
                 if match.get("home_win_odds"):
-                    football_odds_map[key] = {
-                        "home_win_odds": match.get("home_win_odds"),
-                        "draw_odds": match.get("draw_odds"),
-                        "away_win_odds": match.get("away_win_odds"),
-                    }
+                    cached_data["home_win_odds"] = match.get("home_win_odds")
+                    cached_data["draw_odds"] = match.get("draw_odds")
+                    cached_data["away_win_odds"] = match.get("away_win_odds")
+                # Preserve match_id from previous merge (important for daily picks links)
+                if match.get("match_id"):
+                    cached_data["match_id"] = match.get("match_id")
+                if cached_data:
+                    football_cache_map[key] = cached_data
 
-            tennis_odds_map: dict[tuple[str, str], dict[str, Any]] = {}
+            tennis_cache_map: dict[tuple[str, str], dict[str, Any]] = {}
             for match in cached_tennis:
                 key = (match.get("player1", ""), match.get("player2", ""))
+                cached_data = {}
                 if match.get("player1_odds"):
-                    tennis_odds_map[key] = {
-                        "player1_odds": match.get("player1_odds"),
-                        "player2_odds": match.get("player2_odds"),
-                    }
+                    cached_data["player1_odds"] = match.get("player1_odds")
+                    cached_data["player2_odds"] = match.get("player2_odds")
+                # Preserve match_id from previous merge (important for daily picks links)
+                if match.get("match_id"):
+                    cached_data["match_id"] = match.get("match_id")
+                if cached_data:
+                    tennis_cache_map[key] = cached_data
 
-            # Update SofaScore matches with existing odds
+            # Update SofaScore matches with existing odds and match_id
             updated_football = []
             for match in sofascore_football:
                 key = (match.get("home_team", ""), match.get("away_team", ""))
-                if key in football_odds_map:
-                    match.update(football_odds_map[key])
+                if key in football_cache_map:
+                    match.update(football_cache_map[key])
+                # Ensure match_id is set (use sofascore_id if not preserved from cache)
+                if not match.get("match_id") and match.get("sofascore_id"):
+                    match["match_id"] = match["sofascore_id"]
                 updated_football.append(match)
 
             updated_tennis = []
             for match in sofascore_tennis:
                 key = (match.get("player1", ""), match.get("player2", ""))
-                if key in tennis_odds_map:
-                    match.update(tennis_odds_map[key])
+                if key in tennis_cache_map:
+                    match.update(tennis_cache_map[key])
+                # Ensure match_id is set (use sofascore_id if not preserved from cache)
+                if not match.get("match_id") and match.get("sofascore_id"):
+                    match["match_id"] = match["sofascore_id"]
                 updated_tennis.append(match)
 
             # Save to database
