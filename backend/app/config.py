@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     daily_scrape_minute: int = 0
     results_check_hour: int = 0
     results_check_minute: int = 0
+    match_refresh_interval_minutes: int = 15
 
     # Value Betting
     max_value_bets: int = 10

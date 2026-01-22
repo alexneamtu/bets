@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef, useId, useMemo } from "react"
 import { Link } from "react-router-dom";
 import MatchCard from "../components/MatchCard";
 import MatchCardSkeleton from "../components/MatchCardSkeleton";
-import { fetchMatches, triggerResultsChecker, getJobStatus } from "../services/api";
+import { fetchMatches, triggerResultsChecker, triggerMatchRefresh, getJobStatus } from "../services/api";
 import { useScraper } from "../contexts/useScraper";
 import { SPORT_FILTER_LABELS } from "../constants";
 import type { Match } from "../types";
@@ -97,6 +97,9 @@ function MatchExplorer() {
     jobId: null as string | null,
   });
   const checkerPollInterval = useRef<number | null>(null);
+
+  // Match refresh state
+  const [refreshing, setRefreshing] = useState(false);
 
   const loadMatches = useCallback(async () => {
     setLoading(true);
@@ -213,6 +216,21 @@ function MatchExplorer() {
     }
   }, [checkerState.isRunning, loadMatches]);
 
+  const handleRefreshMatches = useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await triggerMatchRefresh();
+      // Reload matches after refresh
+      await loadMatches();
+    } catch (err) {
+      console.error("Failed to refresh matches:", err);
+      setError("Failed to refresh matches from server.");
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshing, loadMatches]);
+
   return (
     <div className="container py-4">
       {/* Header */}
@@ -302,16 +320,22 @@ function MatchExplorer() {
 
           <button
             className="btn btn-outline-secondary"
-            onClick={loadMatches}
-            disabled={loading}
+            onClick={handleRefreshMatches}
+            disabled={refreshing || loading}
+            title="Refresh match data from SofaScore"
           >
-            {loading ? (
+            {refreshing ? (
+              <>
+                <span className="spinner-border spinner-border-sm me-2" />
+                Refreshing...
+              </>
+            ) : loading ? (
               <>
                 <span className="spinner-border spinner-border-sm me-2" />
                 Loading...
               </>
             ) : (
-              "Refresh"
+              "Refresh Matches"
             )}
           </button>
 

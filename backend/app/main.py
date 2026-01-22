@@ -26,7 +26,11 @@ from app.adapters.penaltyblog_adapter import predict_match
 from app.auth import get_current_user
 from app.config import settings
 from app.db.session import get_session
-from app.jobs import schedule_daily_value_bets_job, schedule_results_checker_job
+from app.jobs import (
+    schedule_daily_value_bets_job,
+    schedule_match_refresh_job,
+    schedule_results_checker_job,
+)
 from app.jobs.results_checker_job import fetch_match_result, fetch_tennis_result
 from app.logging_config import setup_logging
 from app.middleware.validation import ValidationMiddleware
@@ -86,6 +90,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # Start scheduler and register jobs
     schedule_daily_value_bets_job()
+    schedule_match_refresh_job()
     schedule_results_checker_job()
     start_scheduler()
 
@@ -910,6 +915,27 @@ async def trigger_results_checker_job(
         # Run synchronously (blocks until done)
         await run_results_checker_job()
         return {"status": "completed"}
+
+
+@app.post("/api/jobs/match-refresh/trigger", tags=["Jobs"])
+@limiter.limit("4/minute")
+async def trigger_match_refresh_job(
+    request: Request,
+    _user: Dict[str, Any] = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Manually trigger the match refresh job.
+
+    Refreshes match data from SofaScore while preserving existing odds.
+    Returns immediately with results (runs synchronously as it's quick).
+    """
+    from app.jobs.match_refresh_job import run_match_refresh_job
+
+    try:
+        result = await run_match_refresh_job()
+        return {"status": "completed", "result": result}
+    except Exception as e:
+        logger.error(f"Match refresh job failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Match refresh failed: {str(e)}")
 
 
 @app.get("/api/recommendations", tags=["Recommendations"])

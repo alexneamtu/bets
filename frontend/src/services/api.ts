@@ -157,6 +157,11 @@ export const triggerResultsChecker = async (): Promise<{ status: string; job_id?
   return response.data;
 };
 
+export const triggerMatchRefresh = async (): Promise<{ status: string; result?: { football_matches: number; tennis_matches: number } }> => {
+  const response = await api.post<{ status: string; result?: { football_matches: number; tennis_matches: number } }>("/jobs/match-refresh/trigger");
+  return response.data;
+};
+
 export const getJobStatus = async (jobId: string): Promise<JobStatusResponse> => {
   const response = await api.get<JobStatusResponse>(`/jobs/${jobId}/status`);
   return response.data;
