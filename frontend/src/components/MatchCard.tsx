@@ -267,7 +267,7 @@ function MatchCard({ match }: MatchCardProps) {
                   {statusConfig.icon} {statusConfig.label}
                 </span>
                 <a
-                  href={`https://www.sofascore.com/match/${match.id}`}
+                  href={`https://www.sofascore.com/event/${match.id}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="ms-2 text-info"

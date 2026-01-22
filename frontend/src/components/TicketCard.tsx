@@ -139,7 +139,7 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
                           )}
                         </Link>
                         <a
-                          href={`https://www.sofascore.com/${sel.sport === "tennis" ? "match" : "match"}/${sel.match_id}`}
+                          href={`https://www.sofascore.com/event/${sel.match_id}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="ms-2 text-info"

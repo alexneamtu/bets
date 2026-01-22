@@ -117,7 +117,7 @@ function MatchResearchPage() {
           <h2>
             {match.home_team} vs {match.away_team}
             <a
-              href={`https://www.sofascore.com/match/${match.id}`}
+              href={`https://www.sofascore.com/event/${match.id}`}
               target="_blank"
               rel="noopener noreferrer"
               className="ms-2 text-info"
