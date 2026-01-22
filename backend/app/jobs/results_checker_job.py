@@ -770,12 +770,14 @@ async def _check_daily_picks_directly(session: Any) -> list[dict[str, Any]]:
         match_result = await fetch_match_result(home_team, away_team, match_date)
 
         if match_result and match_result.get("status") == "FINISHED":
-            results.append({
-                "home_team": home_team,
-                "away_team": away_team,
-                "home_score": match_result.get("home_score"),
-                "away_score": match_result.get("away_score"),
-            })
+            results.append(
+                {
+                    "home_team": home_team,
+                    "away_team": away_team,
+                    "home_score": match_result.get("home_score"),
+                    "away_score": match_result.get("away_score"),
+                }
+            )
             logger.info(
                 f"Fetched result for {home_team} vs {away_team}: "
                 f"{match_result.get('home_score')}-{match_result.get('away_score')}"
