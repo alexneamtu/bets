@@ -823,8 +823,6 @@ async def run_results_checker_job() -> None:
 
             logger.info(f"Found {len(pending_recs)} pending recommendations")
 
-            results: list[dict[str, Any]] = []
-
             # Process each recommendation
             for rec in pending_recs:
                 # Fetch match result from API
