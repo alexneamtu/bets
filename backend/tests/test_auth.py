@@ -1,6 +1,6 @@
 """Tests for Clerk JWT authentication utilities."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import jwt
@@ -41,45 +41,62 @@ class TestGetJWKS:
         """Clear cache after each test."""
         clear_jwks_cache()
 
-    @patch("app.auth.httpx.get")
-    def test_get_jwks_success(self, mock_get: MagicMock) -> None:
+    @pytest.mark.asyncio
+    async def test_get_jwks_success(self) -> None:
         """Test successful JWKS fetch."""
         mock_response = MagicMock()
         mock_response.json.return_value = SAMPLE_JWKS
         mock_response.raise_for_status.return_value = None
-        mock_get.return_value = mock_response
 
-        result = get_jwks()
+        with patch("app.auth.httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.get.return_value = mock_response
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client_class.return_value = mock_client
 
-        assert result == SAMPLE_JWKS
-        mock_get.assert_called_once()
+            result = await get_jwks()
 
-    @patch("app.auth.httpx.get")
-    def test_get_jwks_caches_result(self, mock_get: MagicMock) -> None:
+            assert result == SAMPLE_JWKS
+            mock_client.get.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_get_jwks_caches_result(self) -> None:
         """Test that JWKS is cached after first fetch."""
         mock_response = MagicMock()
         mock_response.json.return_value = SAMPLE_JWKS
         mock_response.raise_for_status.return_value = None
-        mock_get.return_value = mock_response
 
-        # Call twice
-        result1 = get_jwks()
-        result2 = get_jwks()
+        with patch("app.auth.httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.get.return_value = mock_response
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client_class.return_value = mock_client
 
-        # Should only fetch once (cached)
-        assert result1 == result2
-        mock_get.assert_called_once()
+            # Call twice
+            result1 = await get_jwks()
+            result2 = await get_jwks()
 
-    @patch("app.auth.httpx.get")
-    def test_get_jwks_http_error(self, mock_get: MagicMock) -> None:
+            # Should only fetch once (cached)
+            assert result1 == result2
+            mock_client.get.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_get_jwks_http_error(self) -> None:
         """Test JWKS fetch failure raises HTTPException."""
-        mock_get.side_effect = httpx.HTTPError("Connection failed")
+        with patch("app.auth.httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.get.side_effect = httpx.HTTPError("Connection failed")
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client_class.return_value = mock_client
 
-        with pytest.raises(HTTPException) as exc_info:
-            get_jwks()
+            with pytest.raises(HTTPException) as exc_info:
+                await get_jwks()
 
-        assert exc_info.value.status_code == 503
-        assert "Authentication service unavailable" in str(exc_info.value.detail)
+            assert exc_info.value.status_code == 503
+            assert "Authentication service unavailable" in str(exc_info.value.detail)
 
 
 class TestGetPublicKey:
@@ -93,32 +110,34 @@ class TestGetPublicKey:
         """Clear cache after each test."""
         clear_jwks_cache()
 
-    @patch("app.auth.get_jwks")
+    @pytest.mark.asyncio
     @patch("app.auth.jwt.get_unverified_header")
-    def test_get_public_key_success(self, mock_header: MagicMock, mock_jwks: MagicMock) -> None:
+    async def test_get_public_key_success(self, mock_header: MagicMock) -> None:
         """Test successful public key extraction."""
-        mock_jwks.return_value = SAMPLE_JWKS
         mock_header.return_value = {"kid": "test-kid", "alg": "RS256"}
 
-        # Will fail on key conversion but we're testing the lookup
-        with pytest.raises(Exception):
-            # The sample key is not valid for conversion, but lookup works
-            get_public_key("test-token")
+        with patch("app.auth.get_jwks", new_callable=AsyncMock) as mock_jwks:
+            mock_jwks.return_value = SAMPLE_JWKS
 
-    @patch("app.auth.get_jwks")
+            # Will fail on key conversion but we're testing the lookup
+            with pytest.raises(Exception):
+                # The sample key is not valid for conversion, but lookup works
+                await get_public_key("test-token")
+
+    @pytest.mark.asyncio
     @patch("app.auth.jwt.get_unverified_header")
-    def test_get_public_key_kid_not_found(
-        self, mock_header: MagicMock, mock_jwks: MagicMock
-    ) -> None:
+    async def test_get_public_key_kid_not_found(self, mock_header: MagicMock) -> None:
         """Test that missing kid raises HTTPException."""
-        mock_jwks.return_value = SAMPLE_JWKS
         mock_header.return_value = {"kid": "unknown-kid", "alg": "RS256"}
 
-        with pytest.raises(HTTPException) as exc_info:
-            get_public_key("test-token")
+        with patch("app.auth.get_jwks", new_callable=AsyncMock) as mock_jwks:
+            mock_jwks.return_value = SAMPLE_JWKS
 
-        assert exc_info.value.status_code == 401
-        assert "Unable to find appropriate key" in str(exc_info.value.detail)
+            with pytest.raises(HTTPException) as exc_info:
+                await get_public_key("test-token")
+
+            assert exc_info.value.status_code == 401
+            assert "Unable to find appropriate key" in str(exc_info.value.detail)
 
 
 class TestVerifyToken:
@@ -132,46 +151,50 @@ class TestVerifyToken:
         """Clear cache after each test."""
         clear_jwks_cache()
 
-    @patch("app.auth.get_public_key")
+    @pytest.mark.asyncio
     @patch("app.auth.jwt.decode")
-    def test_verify_token_success(self, mock_decode: MagicMock, mock_public_key: MagicMock) -> None:
+    async def test_verify_token_success(self, mock_decode: MagicMock) -> None:
         """Test successful token verification."""
         expected_payload = {"sub": "user123", "email": "test@example.com"}
         mock_decode.return_value = expected_payload
-        mock_public_key.return_value = MagicMock()
 
-        result = verify_token("valid-token")
+        with patch("app.auth.get_public_key", new_callable=AsyncMock) as mock_public_key:
+            mock_public_key.return_value = MagicMock()
 
-        assert result == expected_payload
-        mock_decode.assert_called_once()
+            result = await verify_token("valid-token")
 
-    @patch("app.auth.get_public_key")
-    def test_verify_token_expired(self, mock_public_key: MagicMock) -> None:
+            assert result == expected_payload
+            mock_decode.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_verify_token_expired(self) -> None:
         """Test expired token raises HTTPException."""
-        mock_public_key.return_value = MagicMock()
+        with patch("app.auth.get_public_key", new_callable=AsyncMock) as mock_public_key:
+            mock_public_key.return_value = MagicMock()
 
-        with patch("app.auth.jwt.decode") as mock_decode:
-            mock_decode.side_effect = jwt.ExpiredSignatureError("Token expired")
+            with patch("app.auth.jwt.decode") as mock_decode:
+                mock_decode.side_effect = jwt.ExpiredSignatureError("Token expired")
 
-            with pytest.raises(HTTPException) as exc_info:
-                verify_token("expired-token")
+                with pytest.raises(HTTPException) as exc_info:
+                    await verify_token("expired-token")
 
-            assert exc_info.value.status_code == 401
-            assert "Token has expired" in str(exc_info.value.detail)
+                assert exc_info.value.status_code == 401
+                assert "Token has expired" in str(exc_info.value.detail)
 
-    @patch("app.auth.get_public_key")
-    def test_verify_token_invalid(self, mock_public_key: MagicMock) -> None:
+    @pytest.mark.asyncio
+    async def test_verify_token_invalid(self) -> None:
         """Test invalid token raises HTTPException."""
-        mock_public_key.return_value = MagicMock()
+        with patch("app.auth.get_public_key", new_callable=AsyncMock) as mock_public_key:
+            mock_public_key.return_value = MagicMock()
 
-        with patch("app.auth.jwt.decode") as mock_decode:
-            mock_decode.side_effect = jwt.InvalidTokenError("Invalid token")
+            with patch("app.auth.jwt.decode") as mock_decode:
+                mock_decode.side_effect = jwt.InvalidTokenError("Invalid token")
 
-            with pytest.raises(HTTPException) as exc_info:
-                verify_token("invalid-token")
+                with pytest.raises(HTTPException) as exc_info:
+                    await verify_token("invalid-token")
 
-            assert exc_info.value.status_code == 401
-            assert "Invalid token" in str(exc_info.value.detail)
+                assert exc_info.value.status_code == 401
+                assert "Invalid token" in str(exc_info.value.detail)
 
 
 class TestGetCurrentUser:
@@ -186,41 +209,48 @@ class TestGetCurrentUser:
         clear_jwks_cache()
 
     @pytest.mark.asyncio
-    @patch("app.auth.verify_token")
-    async def test_get_current_user_success(self, mock_verify: MagicMock) -> None:
+    async def test_get_current_user_success(self) -> None:
         """Test successful user extraction from token."""
         expected_user = {"sub": "user123", "email": "test@example.com"}
-        mock_verify.return_value = expected_user
 
-        # Create mock credentials
-        mock_credentials = MagicMock()
-        mock_credentials.credentials = "valid-token"
+        with patch("app.auth.verify_token", new_callable=AsyncMock) as mock_verify:
+            mock_verify.return_value = expected_user
 
-        result = await get_current_user(mock_credentials)
+            # Create mock credentials
+            mock_credentials = MagicMock()
+            mock_credentials.credentials = "valid-token"
 
-        assert result == expected_user
-        mock_verify.assert_called_once_with("valid-token")
+            result = await get_current_user(mock_credentials)
+
+            assert result == expected_user
+            mock_verify.assert_called_once_with("valid-token")
 
 
 class TestClearJWKSCache:
     """Tests for clear_jwks_cache function."""
 
-    @patch("app.auth.httpx.get")
-    def test_clear_jwks_cache(self, mock_get: MagicMock) -> None:
+    @pytest.mark.asyncio
+    async def test_clear_jwks_cache(self) -> None:
         """Test that clearing cache forces re-fetch."""
         mock_response = MagicMock()
         mock_response.json.return_value = SAMPLE_JWKS
         mock_response.raise_for_status.return_value = None
-        mock_get.return_value = mock_response
 
-        # First call
-        get_jwks()
+        with patch("app.auth.httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.get.return_value = mock_response
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client_class.return_value = mock_client
 
-        # Clear cache
-        clear_jwks_cache()
+            # First call
+            await get_jwks()
 
-        # Second call should fetch again
-        get_jwks()
+            # Clear cache
+            clear_jwks_cache()
 
-        # Should have been called twice
-        assert mock_get.call_count == 2
+            # Second call should fetch again
+            await get_jwks()
+
+            # Should have been called twice
+            assert mock_client.get.call_count == 2
