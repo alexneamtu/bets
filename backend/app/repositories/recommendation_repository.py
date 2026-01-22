@@ -183,9 +183,7 @@ async def get_results_by_teams_batch(
 
     # Limit pairs to prevent unbounded query complexity
     if len(team_pairs) > max_pairs:
-        logger.warning(
-            f"team_pairs exceeds max ({len(team_pairs)} > {max_pairs}), truncating"
-        )
+        logger.warning(f"team_pairs exceeds max ({len(team_pairs)} > {max_pairs}), truncating")
         team_pairs = team_pairs[:max_pairs]
 
     # Build OR conditions for all team pairs
