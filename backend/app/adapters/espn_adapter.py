@@ -6,11 +6,11 @@ Provides news articles about teams, players, and matches.
 
 import logging
 from datetime import datetime, timezone
-from typing import Any, Optional
-from xml.etree import ElementTree
+from typing import Any
 
 import httpx
 from cachetools import TTLCache
+from defusedxml import ElementTree
 
 logger = logging.getLogger(__name__)
 

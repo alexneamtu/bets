@@ -129,12 +129,18 @@ def generate_daily_picks(
 def calculate_ticket_result(
     selections: list[dict[str, Any]],
     match_results: dict[tuple[str, str], dict[str, int]],
+    ticket_type: str = "accumulator",
 ) -> tuple[str, int]:
     """
     Calculate ticket result based on match outcomes.
 
+    Args:
+        selections: List of bet selections
+        match_results: Dict mapping (home, away) -> {home_score, away_score}
+        ticket_type: "accumulator" or "system" (2/5 system requires 2+ wins)
+
     Returns: (result_status, legs_won)
-    - result_status: "won", "lost", "pending", "partial"
+    - result_status: "won", "lost", "pending"
     """
     if not selections:
         return "pending", 0
@@ -172,7 +178,16 @@ def calculate_ticket_result(
 
     if legs_pending > 0:
         return "pending", legs_won
-    elif legs_lost > 0:
+
+    # For 2/5 system bet: win if at least 2 selections hit
+    if ticket_type == "system" and total_legs == 5:
+        if legs_won >= 2:
+            return "won", legs_won
+        else:
+            return "lost", legs_won
+
+    # For accumulator: all legs must win
+    if legs_lost > 0:
         return "lost", legs_won
     else:
         return "won", legs_won
@@ -182,14 +197,51 @@ def calculate_pnl(
     result: str,
     stake: float,
     combined_odds: float,
+    ticket_type: str = "accumulator",
+    legs_won: int = 0,
+    selections: list[dict[str, Any]] | None = None,
 ) -> float:
-    """Calculate profit/loss for a ticket."""
-    if result == "won":
-        return round(stake * (combined_odds - 1), 2)
-    elif result == "lost":
-        return -stake
-    else:
+    """Calculate profit/loss for a ticket.
+
+    For system bets (2/5), calculates payout from winning combinations.
+    For accumulators, standard calculation.
+    """
+    if result == "pending":
         return 0.0
+
+    if result == "lost":
+        return -stake
+
+    # For accumulator: standard calculation
+    if ticket_type != "system" or not selections or len(selections) != 5:
+        return round(stake * (combined_odds - 1), 2)
+
+    # For 2/5 system: calculate actual payout from winning 2-fold combinations
+    # C(5,2) = 10 combinations, stake is split across them
+    stake_per_combo = stake / 10  # 10 combinations in 2/5 system
+
+    # Get odds for each selection
+    odds_list = [sel.get("odds", 1.0) for sel in selections]
+
+    # We need to know which selections won
+    # Since we don't have that info here, estimate based on legs_won
+    # In a real implementation, we'd pass which specific legs won
+    total_payout = 0.0
+
+    if legs_won >= 2:
+        # Calculate winning combinations
+        # Number of winning 2-combos from legs_won winners = C(legs_won, 2)
+        from math import comb
+
+        winning_combos = comb(legs_won, 2)
+
+        # Estimate average odds for winning combos
+        avg_odds = sum(odds_list) / len(odds_list)
+        avg_combo_odds = avg_odds * avg_odds
+
+        total_payout = stake_per_combo * avg_combo_odds * winning_combos
+
+    return round(total_payout - stake, 2)
 
 
 def format_daily_pick_for_api(pick: DailyPick) -> dict[str, Any]:

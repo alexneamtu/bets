@@ -1,3 +1,4 @@
+import asyncio
 import time
 import traceback
 from contextlib import asynccontextmanager
@@ -95,21 +96,27 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     shutdown_scheduler()
 
 
-# Module-level cache for match lookup
+# Module-level cache for match lookup with lock for thread safety
 _matches_by_id: Dict[int, Match] = {}
+_matches_cache_lock = asyncio.Lock()
 
 
 async def get_match_by_id(match_id: int) -> Match:
     """Get single match efficiently without fetching all matches if cached."""
-    # Check in-memory cache first
+    # Check in-memory cache first (read without lock is safe)
     if match_id in _matches_by_id:
         return _matches_by_id[match_id]
 
-    # Fetch all and populate cache
-    matches = await get_matches()
-    _matches_by_id.clear()
-    for match in matches:
-        _matches_by_id[match.id] = match
+    # Fetch all and populate cache with lock to prevent race conditions
+    async with _matches_cache_lock:
+        # Double-check after acquiring lock
+        if match_id in _matches_by_id:
+            return _matches_by_id[match_id]
+
+        matches = await get_matches()
+        _matches_by_id.clear()
+        for match in matches:
+            _matches_by_id[match.id] = match
 
     if match_id not in _matches_by_id:
         raise HTTPException(status_code=404, detail=f"Match {match_id} not found")
@@ -285,10 +292,10 @@ app.add_middleware(
 app.add_middleware(ValidationMiddleware)
 
 # Trusted Host Middleware (in production)
-if settings.env == "production":
+if settings.env == "production" and settings.allowed_hosts:
     app.add_middleware(
-        TrustedHostMiddleware, allowed_hosts=["*"]
-    )  # Should be configured specifically
+        TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts
+    )
 
 
 # Security Headers Middleware
@@ -985,8 +992,6 @@ def _determine_bet_result(bet_code: str, home_score: int, away_score: int) -> st
 
 async def _enrich_picks_with_match_data(picks_data: Dict[str, Any]) -> Dict[str, Any]:
     """Enrich pick selections with match kickoff data and results."""
-    from app.repositories.recommendation_repository import get_result_by_teams
-
     try:
         matches = await get_matches()
         match_lookup = {m.id: m for m in matches}
@@ -1001,15 +1006,14 @@ async def _enrich_picks_with_match_data(picks_data: Dict[str, Any]) -> Dict[str,
                     if home_team and away_team:
                         team_pairs.append((home_team, away_team))
 
-        # Fetch all results in a single session
+        # Fetch all results in a single session with batch query
         results_cache: Dict[tuple[str, str], Dict[str, Any]] = {}
         if team_pairs:
             try:
+                from app.repositories.recommendation_repository import get_results_by_teams_batch
+
                 async with get_session() as session:
-                    for home_team, away_team in team_pairs:
-                        result = await get_result_by_teams(session, home_team, away_team)
-                        if result:
-                            results_cache[(home_team, away_team)] = result
+                    results_cache = await get_results_by_teams_batch(session, team_pairs)
             except Exception as e:
                 logger.debug(f"Could not fetch results: {e}")
 

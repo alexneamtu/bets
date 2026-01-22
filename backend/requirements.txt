@@ -69,3 +69,4 @@ openai>=1.10.0
 apscheduler>=3.10.0
 python-telegram-bot>=21.0
 pytz>=2024.1
+defusedxml==0.7.1

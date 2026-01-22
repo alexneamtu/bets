@@ -1,7 +1,7 @@
 """Clerk JWT authentication utilities."""
 
 import logging
-from functools import lru_cache
+import time
 from typing import Any, cast
 
 import httpx
@@ -15,26 +15,43 @@ logger = logging.getLogger(__name__)
 
 security = HTTPBearer()
 
+# JWKS cache with TTL (1 hour for key rotation support)
+_jwks_cache: dict[str, Any] | None = None
+_jwks_cache_time: float = 0
+JWKS_CACHE_TTL = 3600  # 1 hour
 
-@lru_cache(maxsize=1)
-def get_jwks() -> dict[str, Any]:
-    """Fetch and cache Clerk JWKS."""
+
+async def get_jwks() -> dict[str, Any]:
+    """Fetch and cache Clerk JWKS with TTL-based cache expiry."""
+    global _jwks_cache, _jwks_cache_time
+
+    # Check if cache is valid
+    if _jwks_cache is not None and (time.time() - _jwks_cache_time) < JWKS_CACHE_TTL:
+        return _jwks_cache
+
     jwks_url = f"https://{settings.clerk_domain}/.well-known/jwks.json"
     try:
-        response = httpx.get(jwks_url, timeout=10)
-        response.raise_for_status()
-        return cast(dict[str, Any], response.json())
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.get(jwks_url)
+            response.raise_for_status()
+            _jwks_cache = response.json()
+            _jwks_cache_time = time.time()
+            return cast(dict[str, Any], _jwks_cache)
     except httpx.HTTPError as e:
         logger.error(f"Failed to fetch JWKS: {e}")
+        # Return stale cache if available
+        if _jwks_cache is not None:
+            logger.warning("Using stale JWKS cache due to fetch failure")
+            return _jwks_cache
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Authentication service unavailable",
         )
 
 
-def get_public_key(token: str) -> Any:
+async def get_public_key(token: str) -> Any:
     """Get the public key for verifying the JWT."""
-    jwks = get_jwks()
+    jwks = await get_jwks()
 
     unverified_header = jwt.get_unverified_header(token)
     kid = unverified_header.get("kid")
@@ -49,10 +66,10 @@ def get_public_key(token: str) -> Any:
     )
 
 
-def verify_token(token: str) -> dict[str, Any]:
+async def verify_token(token: str) -> dict[str, Any]:
     """Verify a Clerk JWT token."""
     try:
-        public_key = get_public_key(token)
+        public_key = await get_public_key(token)
         payload = jwt.decode(
             token,
             public_key,
@@ -78,9 +95,11 @@ async def get_current_user(
 ) -> dict[str, Any]:
     """FastAPI dependency to get the current authenticated user."""
     token = credentials.credentials
-    return verify_token(token)
+    return await verify_token(token)
 
 
 def clear_jwks_cache() -> None:
     """Clear the JWKS cache (useful for testing or key rotation)."""
-    get_jwks.cache_clear()
+    global _jwks_cache, _jwks_cache_time
+    _jwks_cache = None
+    _jwks_cache_time = 0

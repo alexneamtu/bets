@@ -162,6 +162,52 @@ async def get_result_by_teams(
     return None
 
 
+async def get_results_by_teams_batch(
+    session: AsyncSession,
+    team_pairs: list[tuple[str, str]],
+) -> dict[tuple[str, str], dict[str, Any]]:
+    """Batch lookup of stored results for multiple matches by team names.
+
+    This avoids N+1 query issues by fetching all results in a single query.
+    """
+    from sqlalchemy import and_, or_
+
+    if not team_pairs:
+        return {}
+
+    # Build OR conditions for all team pairs
+    conditions = [
+        and_(
+            Recommendation.home_team == home,
+            Recommendation.away_team == away,
+            Recommendation.home_score.isnot(None),
+            Recommendation.away_score.isnot(None),
+        )
+        for home, away in team_pairs
+    ]
+
+    stmt = (
+        select(Recommendation)
+        .where(or_(*conditions))
+        .order_by(Recommendation.kickoff.desc())
+    )
+    result = await session.execute(stmt)
+    recs = result.scalars().all()
+
+    # Build result dict, keeping only most recent result per team pair
+    results: dict[tuple[str, str], dict[str, Any]] = {}
+    for rec in recs:
+        key = (rec.home_team, rec.away_team)
+        if key not in results:  # Keep only first (most recent due to ORDER BY)
+            results[key] = {
+                "home_score": rec.home_score,
+                "away_score": rec.away_score,
+                "status": "FINISHED",
+            }
+
+    return results
+
+
 async def get_profit_summary(
     session: AsyncSession,
     start_date: Optional[date] = None,

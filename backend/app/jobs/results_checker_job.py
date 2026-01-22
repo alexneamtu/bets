@@ -610,15 +610,24 @@ def determine_outcome(
     home_score: Optional[int],
     away_score: Optional[int],
 ) -> str:
-    """Determine if the bet won or lost."""
+    """Determine if the bet won or lost.
+
+    Supports both football (Home/Away/Draw) and tennis (Player 1/Player 2) bet codes.
+    """
     if home_score is None or away_score is None:
         return "void"
 
-    if best_bet == "Home":
+    # Normalize bet code for comparison
+    bet_normalized = best_bet.lower().strip()
+
+    # Home win / Player 1 win
+    if bet_normalized in ("home", "player 1", "1"):
         return "won" if home_score > away_score else "lost"
-    elif best_bet == "Away":
+    # Away win / Player 2 win
+    elif bet_normalized in ("away", "player 2", "2"):
         return "won" if away_score > home_score else "lost"
-    elif best_bet == "Draw":
+    # Draw (football only)
+    elif bet_normalized in ("draw", "x"):
         return "won" if home_score == away_score else "lost"
 
     return "void"
@@ -668,13 +677,28 @@ async def _update_daily_picks_results(
             best_bet_selections = json.loads(pick.best_bet_selections)
             alt_selections = json.loads(pick.alt_selections)
 
-            # Calculate best bet result
-            best_bet_result, _ = calculate_ticket_result(best_bet_selections, match_results)
-            best_bet_pnl = calculate_pnl(best_bet_result, pick.best_bet_stake, pick.best_bet_odds)
+            # Determine ticket types based on selection count
+            alt_ticket_type = "system" if len(alt_selections) == 5 else "accumulator"
 
-            # Calculate alternative result
-            alt_result, _ = calculate_ticket_result(alt_selections, match_results)
-            alt_pnl = calculate_pnl(alt_result, pick.alt_stake, pick.alt_odds)
+            # Calculate best bet result (always accumulator)
+            best_bet_result, best_bet_legs_won = calculate_ticket_result(
+                best_bet_selections, match_results, ticket_type="accumulator"
+            )
+            best_bet_pnl = calculate_pnl(
+                best_bet_result, pick.best_bet_stake, pick.best_bet_odds,
+                ticket_type="accumulator", legs_won=best_bet_legs_won,
+                selections=best_bet_selections
+            )
+
+            # Calculate alternative result (may be system or accumulator)
+            alt_result, alt_legs_won = calculate_ticket_result(
+                alt_selections, match_results, ticket_type=alt_ticket_type
+            )
+            alt_pnl = calculate_pnl(
+                alt_result, pick.alt_stake, pick.alt_odds,
+                ticket_type=alt_ticket_type, legs_won=alt_legs_won,
+                selections=alt_selections
+            )
 
             # Update if either ticket has a final result
             if best_bet_result != "pending" or alt_result != "pending":

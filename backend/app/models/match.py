@@ -5,10 +5,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class Odds(BaseModel):
-    """Betting odds for 1X2 market"""
+    """Betting odds for 1X2 market (football) or head-to-head (tennis)"""
 
     home_win: float = Field(..., alias="1", description="Odds for home win", gt=1.0, lt=100.0)
-    draw: float = Field(..., alias="X", description="Odds for draw", gt=1.0, lt=100.0)
+    draw: Optional[float] = Field(
+        None, alias="X", description="Odds for draw (None for tennis)", gt=1.0, lt=100.0
+    )
     away_win: float = Field(..., alias="2", description="Odds for away win", gt=1.0, lt=100.0)
 
     model_config = ConfigDict(
@@ -16,13 +18,23 @@ class Odds(BaseModel):
         json_schema_extra={"example": {"1": 2.10, "X": 3.40, "2": 3.20}},
     )
 
-    @field_validator("home_win", "draw", "away_win")
+    @field_validator("home_win", "away_win")
     @classmethod
     def validate_odds(cls, v: float) -> float:
         if v <= 1.0:
             raise ValueError("Odds must be greater than 1.0")
         if v > 100.0:
             raise ValueError("Odds must be less than 100.0")
+        return v
+
+    @field_validator("draw")
+    @classmethod
+    def validate_draw_odds(cls, v: Optional[float]) -> Optional[float]:
+        if v is not None:
+            if v <= 1.0:
+                raise ValueError("Odds must be greater than 1.0")
+            if v > 100.0:
+                raise ValueError("Odds must be less than 100.0")
         return v
 
 

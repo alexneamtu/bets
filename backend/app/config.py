@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     api_host: str = "0.0.0.0"  # nosec B104
     api_port: int = 8000
     cors_origins: Union[List[str], str] = ["http://localhost:5173", "http://localhost:3000"]
+    allowed_hosts: List[str] = []  # Empty = disable TrustedHostMiddleware, set in production
 
     @field_validator("cors_origins", mode="before")
     @classmethod

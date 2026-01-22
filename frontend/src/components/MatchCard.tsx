@@ -107,7 +107,7 @@ function MatchCard({ match }: MatchCardProps) {
     if (match.status === "canceled") return "canceled";
     if (match.status === "postponed") return "postponed";
     if (match.status === "live") return "live";
-    if (match.status === "finished") return "completed";
+    if (match.status === "completed") return "completed";
 
     // Check analysis result status for canceled/postponed
     const resultStatus = analysisResult?.result?.status?.toLowerCase();
