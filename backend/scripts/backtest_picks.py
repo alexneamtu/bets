@@ -16,19 +16,20 @@ import asyncio
 import json
 import logging
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+
+import httpx
 
 # Add backend to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from app.adapters.sofascore_adapter import fetch_football_matches
-from app.jobs.results_checker_job import (
-    fetch_match_result,
-    determine_outcome,
-)
+from app.jobs.results_checker_job import determine_outcome
 from app.services.value_filter_service import find_value_bets
+
+# TheSportsDB API (free, provides historical results)
+THESPORTSDB_URL = "https://www.thesportsdb.com/api/v1/json/3/eventsday.php"
 
 logging.basicConfig(
     level=logging.INFO,
@@ -38,38 +39,133 @@ logger = logging.getLogger(__name__)
 
 
 async def fetch_matches_for_date(target_date: date) -> list[dict[str, Any]]:
-    """Fetch matches that occurred on a specific date."""
-    # Fetch from SofaScore (or fallback sources)
-    matches = await fetch_football_matches(target_date=target_date, days_ahead=1)
+    """Fetch matches that occurred on a specific date from multiple sources."""
+    matches = []
+    date_str = target_date.strftime("%Y-%m-%d")
+    seen_matches: set[tuple[str, str]] = set()
 
-    # Filter to only finished matches
-    finished = [m for m in matches if m.get("status") == "finished"]
-    logger.info(f"Found {len(finished)} finished matches for {target_date}")
+    # Try TheSportsDB first
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        try:
+            response = await client.get(
+                THESPORTSDB_URL,
+                params={"d": date_str, "s": "Soccer"},
+            )
 
-    return finished
+            if response.status_code == 200:
+                data = response.json()
+                events = data.get("events") or []
 
+                for event in events:
+                    home_score = event.get("intHomeScore")
+                    away_score = event.get("intAwayScore")
 
-async def get_match_result(
-    home_team: str,
-    away_team: str,
-    match_date: date,
-) -> dict[str, Any] | None:
-    """Get the actual result for a match."""
-    result = await fetch_match_result(home_team, away_team, match_date)
-    if result and result.get("status") == "FINISHED":
-        return result
-    return None
+                    # Only include finished matches (with scores)
+                    if home_score is None or away_score is None:
+                        continue
+
+                    home_team = event.get("strHomeTeam", "Unknown")
+                    away_team = event.get("strAwayTeam", "Unknown")
+                    match_key = (home_team.lower(), away_team.lower())
+
+                    if match_key in seen_matches:
+                        continue
+                    seen_matches.add(match_key)
+
+                    league_name = event.get("strLeague", "Unknown")
+                    country = event.get("strCountry", "")
+                    league = f"{country} - {league_name}" if country else league_name
+
+                    matches.append({
+                        "match_id": int(event.get("idEvent", 0)),
+                        "home_team": home_team,
+                        "away_team": away_team,
+                        "league": league,
+                        "kickoff": f"{event.get('dateEvent', '')}T{event.get('strTime', '00:00:00')}Z",
+                        "status": "finished",
+                        "home_score": int(home_score),
+                        "away_score": int(away_score),
+                    })
+
+        except Exception as e:
+            logger.error(f"Error fetching from TheSportsDB: {e}")
+
+        # Also try football-data.org for major leagues
+        try:
+            date_from = target_date - timedelta(days=1)
+            date_to = target_date + timedelta(days=1)
+
+            response = await client.get(
+                "https://api.football-data.org/v4/matches",
+                params={
+                    "dateFrom": date_from.isoformat(),
+                    "dateTo": date_to.isoformat(),
+                },
+                headers={"X-Auth-Token": ""},  # Works without key for limited requests
+            )
+
+            if response.status_code == 200:
+                data = response.json()
+                for match in data.get("matches", []):
+                    if match.get("status") != "FINISHED":
+                        continue
+
+                    home_team = match.get("homeTeam", {}).get("name", "Unknown")
+                    away_team = match.get("awayTeam", {}).get("name", "Unknown")
+                    match_key = (home_team.lower(), away_team.lower())
+
+                    if match_key in seen_matches:
+                        continue
+                    seen_matches.add(match_key)
+
+                    score = match.get("score", {}).get("fullTime", {})
+                    home_score = score.get("home")
+                    away_score = score.get("away")
+
+                    if home_score is None or away_score is None:
+                        continue
+
+                    matches.append({
+                        "match_id": match.get("id", 0),
+                        "home_team": home_team,
+                        "away_team": away_team,
+                        "league": match.get("competition", {}).get("name", "Unknown"),
+                        "kickoff": match.get("utcDate", ""),
+                        "status": "finished",
+                        "home_score": int(home_score),
+                        "away_score": int(away_score),
+                    })
+
+        except Exception as e:
+            logger.debug(f"football-data.org error: {e}")
+
+    logger.info(f"Found {len(matches)} finished matches for {target_date}")
+    return matches
 
 
 def generate_mock_odds(matches: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
-    Generate approximate odds based on historical scores.
+    Generate approximate odds based on typical market distributions.
 
-    For backtesting, we estimate what the pre-match odds might have been
-    based on team strength indicators. This is an approximation since
-    we don't have historical odds data.
+    For backtesting, we estimate what the pre-match odds might have been.
+    This creates varied odds to test if the model can identify value.
+
+    Note: In production, you'd want actual historical odds data.
     """
+    import random
+
     matches_with_odds = []
+
+    # Typical odds distributions for different scenarios
+    odds_scenarios = [
+        {"home_win_odds": 1.50, "draw_odds": 4.00, "away_win_odds": 6.00},  # Strong home favorite
+        {"home_win_odds": 1.80, "draw_odds": 3.50, "away_win_odds": 4.50},  # Moderate home favorite
+        {"home_win_odds": 2.10, "draw_odds": 3.30, "away_win_odds": 3.50},  # Slight home favorite
+        {"home_win_odds": 2.50, "draw_odds": 3.20, "away_win_odds": 2.90},  # Even match
+        {"home_win_odds": 3.00, "draw_odds": 3.30, "away_win_odds": 2.40},  # Slight away favorite
+        {"home_win_odds": 4.00, "draw_odds": 3.50, "away_win_odds": 1.90},  # Moderate away favorite
+        {"home_win_odds": 5.50, "draw_odds": 4.00, "away_win_odds": 1.60},  # Strong away favorite
+    ]
 
     for match in matches:
         home_team = match.get("home_team", "")
@@ -79,14 +175,12 @@ def generate_mock_odds(matches: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not home_team or not away_team:
             continue
 
-        # Generate reasonable odds (this is approximate)
-        # In reality, you'd want historical odds data
-        # Using typical market odds distribution
+        # Select random odds scenario (simulates market uncertainty)
+        odds = random.choice(odds_scenarios)
+
         matches_with_odds.append({
             **match,
-            "home_win_odds": 2.0,  # Approximate
-            "draw_odds": 3.3,
-            "away_win_odds": 3.5,
+            **odds,
         })
 
     return matches_with_odds
@@ -138,31 +232,17 @@ async def backtest_day(target_date: date) -> dict[str, Any]:
     }
 
     for bet in value_bets:
-        # Get actual result
-        match_result = await get_match_result(
-            bet.home_team,
-            bet.away_team,
-            target_date,
+        # Get result from the match data (we already have scores from TheSportsDB)
+        match_data = next(
+            (m for m in matches
+             if m.get("home_team") == bet.home_team
+             and m.get("away_team") == bet.away_team),
+            None
         )
 
-        if not match_result:
-            # Try to get from the match data itself
-            match_data = next(
-                (m for m in matches
-                 if m.get("home_team") == bet.home_team
-                 and m.get("away_team") == bet.away_team),
-                None
-            )
-            if match_data and match_data.get("home_score") is not None:
-                match_result = {
-                    "home_score": match_data["home_score"],
-                    "away_score": match_data["away_score"],
-                    "status": "FINISHED",
-                }
-
-        if match_result:
-            home_score = match_result.get("home_score")
-            away_score = match_result.get("away_score")
+        if match_data and match_data.get("home_score") is not None:
+            home_score = match_data["home_score"]
+            away_score = match_data["away_score"]
             outcome = determine_outcome(bet.best_bet, home_score, away_score)
 
             detail = {
