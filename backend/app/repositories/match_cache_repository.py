@@ -39,7 +39,8 @@ class MatchCacheRepository:
         if not matches:
             return 0
 
-        now = datetime.now(timezone.utc)
+        # Use naive UTC datetime for PostgreSQL TIMESTAMP WITHOUT TIME ZONE
+        now = datetime.utcnow()
         saved_count = 0
 
         for match in matches:
@@ -57,13 +58,18 @@ class MatchCacheRepository:
                 away_odds = match.get("away_win_odds", 0)
                 draw_odds = match.get("draw_odds")
 
-            # Parse kickoff time
+            # Parse kickoff time - convert to naive UTC
             kickoff = match.get("kickoff")
             if isinstance(kickoff, str):
                 try:
-                    kickoff = datetime.fromisoformat(kickoff.replace("Z", "+00:00"))
+                    kickoff_dt = datetime.fromisoformat(kickoff.replace("Z", "+00:00"))
+                    # Strip timezone to get naive datetime
+                    kickoff = kickoff_dt.replace(tzinfo=None)
                 except ValueError:
                     kickoff = now
+            elif isinstance(kickoff, datetime):
+                # Strip timezone if present
+                kickoff = kickoff.replace(tzinfo=None)
 
             league = match.get("league", match.get("tournament", "Unknown"))
 
@@ -115,7 +121,7 @@ class MatchCacheRepository:
         query = select(ScrapedMatchCache).where(ScrapedMatchCache.sport == sport)
 
         if max_age_minutes is not None:
-            cutoff = datetime.now(timezone.utc) - timedelta(minutes=max_age_minutes)
+            cutoff = datetime.utcnow() - timedelta(minutes=max_age_minutes)
             query = query.where(ScrapedMatchCache.scraped_at >= cutoff)
 
         # Order by kickoff time
@@ -166,7 +172,7 @@ class MatchCacheRepository:
 
         # Calculate age
         if newest_scrape:
-            age_minutes = (datetime.now(timezone.utc) - newest_scrape).total_seconds() / 60
+            age_minutes = (datetime.utcnow() - newest_scrape).total_seconds() / 60
         else:
             age_minutes = 9999
 
@@ -197,7 +203,7 @@ class MatchCacheRepository:
         Returns:
             Number of matches deleted
         """
-        cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
+        cutoff = datetime.utcnow() - timedelta(hours=max_age_hours)
         stmt = delete(ScrapedMatchCache).where(ScrapedMatchCache.scraped_at < cutoff)
         result = await self.session.execute(stmt)
         await self.session.commit()
