@@ -8,7 +8,7 @@ Based on Dixon-Coles model parameters from reference implementation
 
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, Tuple
@@ -56,7 +56,7 @@ def get_team_strength(team_name: str) -> Dict[str, float]:
     global _team_ratings_cache, _cache_time
 
     # Reload ratings every hour
-    now = datetime.now()
+    now = datetime.now(timezone.utc)
     if (
         _team_ratings_cache is None
         or _cache_time is None

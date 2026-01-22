@@ -350,7 +350,8 @@ async def _fetch_football_thesportsdb(
                         kickoff_str = f"{event_date}T{event_time}Z"
                         kickoff_dt = datetime.fromisoformat(kickoff_str.replace("Z", "+00:00"))
                         kickoff = kickoff_dt.isoformat()
-                    except Exception:
+                    except (ValueError, TypeError) as e:
+                        logger.debug(f"Failed to parse kickoff time: {e}")
                         kickoff = datetime.now(timezone.utc).isoformat()
 
                     # Determine status
@@ -438,7 +439,8 @@ async def _fetch_football_espn(
                         ):
                             continue
                         kickoff = event_dt.isoformat()
-                    except Exception:
+                    except (ValueError, TypeError, AttributeError) as e:
+                        logger.debug(f"Failed to parse ESPN event date: {e}")
                         kickoff = datetime.now(timezone.utc).isoformat()
 
                     # Get team names
@@ -558,7 +560,8 @@ async def _fetch_tennis_espn(
                         ):
                             continue
                         kickoff = event_dt.isoformat()
-                    except Exception:
+                    except (ValueError, TypeError, AttributeError) as e:
+                        logger.debug(f"Failed to parse ESPN tennis event date: {e}")
                         kickoff = datetime.now(timezone.utc).isoformat()
 
                     # Get player names

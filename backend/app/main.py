@@ -495,7 +495,7 @@ async def analyze_match(
                 )
 
                 # If kickoff has passed, try to fetch result
-                if kickoff_dt < datetime.utcnow():
+                if kickoff_dt < datetime.now(timezone.utc).replace(tzinfo=None):
                     # First check if we have stored result in recommendations table
                     from app.repositories.recommendation_repository import get_result_by_teams
 

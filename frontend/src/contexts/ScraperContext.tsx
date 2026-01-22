@@ -11,6 +11,10 @@ import {
 export { ScraperContext } from "./scraperContextValue";
 export type { ScraperContextValue, ScraperState, Settings } from "./scraperContextValue";
 
+// Configurable timeouts (in milliseconds)
+const SCRAPER_TIMEOUT_MS = 180000; // 3 minutes
+const POLL_INTERVAL_MS = 1000; // 1 second
+
 export function ScraperProvider({ children, onScraperComplete }: { children: ReactNode; onScraperComplete?: () => void }) {
   const [scraperState, setScraperState] = useState<ScraperState>({
     isRunning: false,
@@ -81,9 +85,9 @@ export function ScraperProvider({ children, onScraperComplete }: { children: Rea
       } catch {
         // Keep polling on network errors
       }
-    }, 1000);
+    }, POLL_INTERVAL_MS);
 
-    // Timeout after 3 minutes
+    // Timeout after configured duration
     const timeout = setTimeout(() => {
       clearInterval(pollInterval);
       setScraperState((prev) => {
@@ -97,7 +101,7 @@ export function ScraperProvider({ children, onScraperComplete }: { children: Rea
         }
         return prev;
       });
-    }, 180000);
+    }, SCRAPER_TIMEOUT_MS);
 
     return () => {
       clearInterval(pollInterval);

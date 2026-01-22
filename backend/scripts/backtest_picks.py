@@ -8,19 +8,24 @@ Uses the actual production code to:
 3. Calculate accuracy metrics
 
 Usage:
-    python scripts/backtest_picks.py [--days 7]
+    python scripts/backtest_picks.py [--days 7] [--stake 10]
 """
 
 import argparse
 import asyncio
 import json
 import logging
+import os
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 import httpx
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
 
 # Add backend to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -28,7 +33,12 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from app.jobs.results_checker_job import determine_outcome
 from app.services.value_filter_service import find_value_bets
 
-# TheSportsDB API (free, provides historical results)
+# API sources for historical match data
+# Football-Data.org - Free tier with major European leagues (needs API key)
+# Get free key at: https://www.football-data.org/client/register
+FOOTBALL_DATA_URL = "https://api.football-data.org/v4/matches"
+FOOTBALL_DATA_API_KEY = os.getenv("FOOTBALL_DATA_API_KEY", "")
+# TheSportsDB as fallback
 THESPORTSDB_URL = "https://www.thesportsdb.com/api/v1/json/3/eventsday.php"
 
 logging.basicConfig(
@@ -38,109 +48,170 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-async def fetch_matches_for_date(target_date: date) -> list[dict[str, Any]]:
-    """Fetch matches that occurred on a specific date from multiple sources."""
-    matches = []
-    date_str = target_date.strftime("%Y-%m-%d")
-    seen_matches: set[tuple[str, str]] = set()
+# Cache for competition matches to avoid repeated API calls
+_fd_cache: dict[str, list[dict[str, Any]]] = {}
+_fd_cache_lock = asyncio.Lock()
 
-    # Try TheSportsDB first
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        try:
-            response = await client.get(
-                THESPORTSDB_URL,
-                params={"d": date_str, "s": "Soccer"},
+
+async def fetch_from_football_data(
+    client: httpx.AsyncClient, target_date: date
+) -> list[dict[str, Any]]:
+    """Fetch matches from football-data.org (free tier, major European leagues).
+
+    Get a free API key at: https://www.football-data.org/client/register
+    Set FOOTBALL_DATA_API_KEY in your environment.
+    """
+    matches = []
+
+    if not FOOTBALL_DATA_API_KEY:
+        logger.debug("Football-Data.org: No API key set (FOOTBALL_DATA_API_KEY)")
+        return matches
+
+    # Free tier competitions - prioritize top leagues
+    competitions = ["PL", "BL1", "SA", "PD", "FL1"]
+    target_str = target_date.isoformat()
+
+    for comp in competitions:
+        # Check cache first (thread-safe access)
+        async with _fd_cache_lock:
+            cached = _fd_cache.get(comp)
+
+        if cached is not None:
+            comp_matches = cached
+        else:
+            try:
+                response = await client.get(
+                    f"https://api.football-data.org/v4/competitions/{comp}/matches",
+                    params={"status": "FINISHED"},
+                    headers={"X-Auth-Token": FOOTBALL_DATA_API_KEY},
+                )
+
+                if response.status_code == 200:
+                    data = response.json()
+                    comp_matches = data.get("matches", [])
+                    async with _fd_cache_lock:
+                        _fd_cache[comp] = comp_matches
+                    logger.debug(f"Cached {len(comp_matches)} matches from {comp}")
+                elif response.status_code == 429:
+                    logger.warning(f"Football-Data.org rate limit hit on {comp}")
+                    await asyncio.sleep(60)  # Wait 1 minute on rate limit
+                    continue
+                else:
+                    continue
+
+                # Rate limit: 10 requests/minute on free tier
+                await asyncio.sleep(6)  # 6 seconds between requests = 10/minute
+
+            except httpx.RequestError as e:
+                logger.debug(f"Football-Data.org request error ({comp}): {e}")
+                continue
+
+        # Filter cached matches by date
+        for match in comp_matches:
+            match_date = match.get("utcDate", "")[:10]
+            if match_date != target_str:
+                continue
+
+            score = match.get("score", {}).get("fullTime", {})
+            home_score = score.get("home")
+            away_score = score.get("away")
+
+            if home_score is None or away_score is None:
+                continue
+
+            matches.append(
+                {
+                    "match_id": match.get("id", 0),
+                    "home_team": match.get("homeTeam", {}).get("name", "Unknown"),
+                    "away_team": match.get("awayTeam", {}).get("name", "Unknown"),
+                    "league": match.get("competition", {}).get("name", "Unknown"),
+                    "kickoff": match.get("utcDate", ""),
+                    "status": "finished",
+                    "home_score": int(home_score),
+                    "away_score": int(away_score),
+                }
             )
 
-            if response.status_code == 200:
-                data = response.json()
-                events = data.get("events") or []
+    if matches:
+        logger.info(f"Football-Data.org: {len(matches)} matches")
 
-                for event in events:
-                    home_score = event.get("intHomeScore")
-                    away_score = event.get("intAwayScore")
+    return matches
 
-                    # Only include finished matches (with scores)
-                    if home_score is None or away_score is None:
-                        continue
 
-                    home_team = event.get("strHomeTeam", "Unknown")
-                    away_team = event.get("strAwayTeam", "Unknown")
-                    match_key = (home_team.lower(), away_team.lower())
+async def fetch_from_thesportsdb(
+    client: httpx.AsyncClient, target_date: date
+) -> list[dict[str, Any]]:
+    """Fetch matches from TheSportsDB (free, global coverage)."""
+    matches = []
+    date_str = target_date.strftime("%Y-%m-%d")
 
-                    if match_key in seen_matches:
-                        continue
-                    seen_matches.add(match_key)
+    try:
+        response = await client.get(
+            THESPORTSDB_URL,
+            params={"d": date_str, "s": "Soccer"},
+        )
 
-                    league_name = event.get("strLeague", "Unknown")
-                    country = event.get("strCountry", "")
-                    league = f"{country} - {league_name}" if country else league_name
+        if response.status_code == 200:
+            data = response.json()
+            events = data.get("events") or []
 
-                    matches.append({
+            for event in events:
+                home_score = event.get("intHomeScore")
+                away_score = event.get("intAwayScore")
+
+                if home_score is None or away_score is None:
+                    continue
+
+                league_name = event.get("strLeague", "Unknown")
+                country = event.get("strCountry", "")
+                league = f"{country} - {league_name}" if country else league_name
+
+                matches.append(
+                    {
                         "match_id": int(event.get("idEvent", 0)),
-                        "home_team": home_team,
-                        "away_team": away_team,
+                        "home_team": event.get("strHomeTeam", "Unknown"),
+                        "away_team": event.get("strAwayTeam", "Unknown"),
                         "league": league,
                         "kickoff": f"{event.get('dateEvent', '')}T{event.get('strTime', '00:00:00')}Z",
                         "status": "finished",
                         "home_score": int(home_score),
                         "away_score": int(away_score),
-                    })
+                    }
+                )
 
-        except Exception as e:
-            logger.error(f"Error fetching from TheSportsDB: {e}")
+            logger.info(f"TheSportsDB: {len(matches)} matches")
 
-        # Also try football-data.org for major leagues
-        try:
-            date_from = target_date - timedelta(days=1)
-            date_to = target_date + timedelta(days=1)
+    except Exception as e:
+        logger.error(f"TheSportsDB error: {e}")
 
-            response = await client.get(
-                "https://api.football-data.org/v4/matches",
-                params={
-                    "dateFrom": date_from.isoformat(),
-                    "dateTo": date_to.isoformat(),
-                },
-                headers={"X-Auth-Token": ""},  # Works without key for limited requests
-            )
-
-            if response.status_code == 200:
-                data = response.json()
-                for match in data.get("matches", []):
-                    if match.get("status") != "FINISHED":
-                        continue
-
-                    home_team = match.get("homeTeam", {}).get("name", "Unknown")
-                    away_team = match.get("awayTeam", {}).get("name", "Unknown")
-                    match_key = (home_team.lower(), away_team.lower())
-
-                    if match_key in seen_matches:
-                        continue
-                    seen_matches.add(match_key)
-
-                    score = match.get("score", {}).get("fullTime", {})
-                    home_score = score.get("home")
-                    away_score = score.get("away")
-
-                    if home_score is None or away_score is None:
-                        continue
-
-                    matches.append({
-                        "match_id": match.get("id", 0),
-                        "home_team": home_team,
-                        "away_team": away_team,
-                        "league": match.get("competition", {}).get("name", "Unknown"),
-                        "kickoff": match.get("utcDate", ""),
-                        "status": "finished",
-                        "home_score": int(home_score),
-                        "away_score": int(away_score),
-                    })
-
-        except Exception as e:
-            logger.debug(f"football-data.org error: {e}")
-
-    logger.info(f"Found {len(matches)} finished matches for {target_date}")
     return matches
+
+
+async def fetch_matches_for_date(target_date: date) -> list[dict[str, Any]]:
+    """Fetch matches that occurred on a specific date from multiple sources."""
+    seen_matches: set[tuple[str, str]] = set()
+    all_matches = []
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        # Try Football-Data.org first (better quality for major leagues)
+        fd_matches = await fetch_from_football_data(client, target_date)
+        for match in fd_matches:
+            match_key = (match["home_team"].lower(), match["away_team"].lower())
+            if match_key not in seen_matches:
+                seen_matches.add(match_key)
+                all_matches.append(match)
+
+        # Add TheSportsDB matches (broader coverage)
+        await asyncio.sleep(0.5)  # Rate limiting
+        tsdb_matches = await fetch_from_thesportsdb(client, target_date)
+        for match in tsdb_matches:
+            match_key = (match["home_team"].lower(), match["away_team"].lower())
+            if match_key not in seen_matches:
+                seen_matches.add(match_key)
+                all_matches.append(match)
+
+    logger.info(f"Total: {len(all_matches)} finished matches for {target_date}")
+    return all_matches
 
 
 def generate_mock_odds(matches: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -178,10 +249,12 @@ def generate_mock_odds(matches: list[dict[str, Any]]) -> list[dict[str, Any]]:
         # Select random odds scenario (simulates market uncertainty)
         odds = random.choice(odds_scenarios)
 
-        matches_with_odds.append({
-            **match,
-            **odds,
-        })
+        matches_with_odds.append(
+            {
+                **match,
+                **odds,
+            }
+        )
 
     return matches_with_odds
 
@@ -215,7 +288,7 @@ async def backtest_day(target_date: date) -> dict[str, Any]:
     value_bets = find_value_bets(
         matches_with_odds,
         min_edge=0.05,  # 5% minimum edge
-        max_bets=20,    # More bets for analysis
+        max_bets=20,  # More bets for analysis
     )
 
     logger.info(f"Generated {len(value_bets)} value bets")
@@ -234,10 +307,12 @@ async def backtest_day(target_date: date) -> dict[str, Any]:
     for bet in value_bets:
         # Get result from the match data (we already have scores from TheSportsDB)
         match_data = next(
-            (m for m in matches
-             if m.get("home_team") == bet.home_team
-             and m.get("away_team") == bet.away_team),
-            None
+            (
+                m
+                for m in matches
+                if m.get("home_team") == bet.home_team and m.get("away_team") == bet.away_team
+            ),
+            None,
         )
 
         if match_data and match_data.get("home_score") is not None:
@@ -257,13 +332,19 @@ async def backtest_day(target_date: date) -> dict[str, Any]:
 
             if outcome == "won":
                 results["won"] += 1
-                logger.info(f"  ✓ {bet.home_team} vs {bet.away_team}: {bet.best_bet} @ {bet.odds:.2f} - WON ({home_score}-{away_score})")
+                logger.info(
+                    f"  ✓ {bet.home_team} vs {bet.away_team}: {bet.best_bet} @ {bet.odds:.2f} - WON ({home_score}-{away_score})"
+                )
             elif outcome == "lost":
                 results["lost"] += 1
-                logger.info(f"  ✗ {bet.home_team} vs {bet.away_team}: {bet.best_bet} @ {bet.odds:.2f} - LOST ({home_score}-{away_score})")
+                logger.info(
+                    f"  ✗ {bet.home_team} vs {bet.away_team}: {bet.best_bet} @ {bet.odds:.2f} - LOST ({home_score}-{away_score})"
+                )
             else:
                 results["void"] += 1
-                logger.info(f"  - {bet.home_team} vs {bet.away_team}: {bet.best_bet} @ {bet.odds:.2f} - VOID")
+                logger.info(
+                    f"  - {bet.home_team} vs {bet.away_team}: {bet.best_bet} @ {bet.odds:.2f} - VOID"
+                )
         else:
             results["void"] += 1
             logger.warning(f"  ? {bet.home_team} vs {bet.away_team}: No result found")
@@ -278,9 +359,9 @@ async def backtest_day(target_date: date) -> dict[str, Any]:
     return results
 
 
-async def run_backtest(days: int = 7) -> None:
+async def run_backtest(days: int = 7, stake: float = 10.0) -> None:
     """Run backtest for the specified number of days."""
-    logger.info(f"Starting backtest for last {days} days")
+    logger.info(f"Starting backtest for last {days} days (stake: €{stake:.2f} per bet)")
     logger.info("=" * 60)
 
     all_results = []
@@ -321,26 +402,53 @@ async def run_backtest(days: int = 7) -> None:
     print(f"Void: {total_void}")
 
     settled = total_won + total_lost
+    accuracy = 0.0
+    total_profit = 0.0
+    total_staked = 0.0
+    roi = 0.0
+    avg_odds = 2.0
+
     if settled > 0:
         accuracy = total_won / settled * 100
         print(f"\nOverall Accuracy: {accuracy:.1f}% ({total_won}/{settled})")
 
-        # Calculate theoretical ROI if betting flat stakes
-        # Assuming average odds of 2.0 for simplicity
-        avg_odds = 2.0
-        if all_results:
-            all_details = []
-            for r in all_results:
-                all_details.extend(r.get("details", []))
-            if all_details:
-                odds_list = [d["odds"] for d in all_details if d.get("odds")]
-                if odds_list:
-                    avg_odds = sum(odds_list) / len(odds_list)
+        # Calculate actual profit/loss with real odds
+        all_details = []
+        for r in all_results:
+            all_details.extend(r.get("details", []))
 
-        # ROI = (wins * avg_odds - total_bets) / total_bets * 100
-        roi = ((total_won * avg_odds) - settled) / settled * 100 if settled > 0 else 0
+        if all_details:
+            odds_list = [d["odds"] for d in all_details if d.get("odds")]
+            if odds_list:
+                avg_odds = sum(odds_list) / len(odds_list)
+
+        # Calculate profit for each bet
+        total_staked = settled * stake
+        winnings = 0.0
+        for r in all_results:
+            for detail in r.get("details", []):
+                if detail.get("outcome") == "won":
+                    # Profit = stake * (odds - 1)
+                    winnings += stake * detail["odds"]
+
+        total_profit = winnings - total_staked
+        roi = (total_profit / total_staked) * 100 if total_staked > 0 else 0
+
         print(f"Average Odds: {avg_odds:.2f}")
-        print(f"Theoretical ROI: {roi:.1f}%")
+
+        # Money breakdown
+        print(f"\n{'='*60}")
+        print("PROFIT/LOSS BREAKDOWN")
+        print(f"{'='*60}")
+        print(f"Stake per bet:     €{stake:.2f}")
+        print(f"Total staked:      €{total_staked:.2f} ({settled} bets)")
+        print(f"Total returns:     €{winnings:.2f}")
+        print(f"")
+        if total_profit >= 0:
+            print(f"NET PROFIT:        €{total_profit:.2f} ✓")
+        else:
+            print(f"NET LOSS:          €{abs(total_profit):.2f} ✗")
+        print(f"ROI:               {roi:.1f}%")
     else:
         print("\nNo settled bets to calculate accuracy")
 
@@ -354,23 +462,34 @@ async def run_backtest(days: int = 7) -> None:
     for result in sorted(all_results, key=lambda x: x["date"]):
         settled = result["won"] + result["lost"]
         acc = f"{result['accuracy']:.1f}%" if settled > 0 else "N/A"
-        print(f"{result['date']:<12} {result['picks']:>6} {result['won']:>5} {result['lost']:>5} {acc:>10}")
+        print(
+            f"{result['date']:<12} {result['picks']:>6} {result['won']:>5} {result['lost']:>5} {acc:>10}"
+        )
 
     # Save detailed results to JSON
     output_file = Path(__file__).parent / "backtest_results.json"
     with open(output_file, "w") as f:
-        json.dump({
-            "summary": {
-                "period_start": str(date.today() - timedelta(days=days)),
-                "period_end": str(date.today() - timedelta(days=1)),
-                "total_picks": total_picks,
-                "won": total_won,
-                "lost": total_lost,
-                "void": total_void,
-                "accuracy": accuracy if settled > 0 else 0,
+        json.dump(
+            {
+                "summary": {
+                    "period_start": str(date.today() - timedelta(days=days)),
+                    "period_end": str(date.today() - timedelta(days=1)),
+                    "total_picks": total_picks,
+                    "won": total_won,
+                    "lost": total_lost,
+                    "void": total_void,
+                    "accuracy": accuracy,
+                    "stake_per_bet": stake,
+                    "total_staked": total_staked,
+                    "net_profit": total_profit,
+                    "roi_percent": roi,
+                    "avg_odds": avg_odds,
+                },
+                "daily_results": all_results,
             },
-            "daily_results": all_results,
-        }, f, indent=2)
+            f,
+            indent=2,
+        )
 
     print(f"\nDetailed results saved to: {output_file}")
 
@@ -383,9 +502,15 @@ def main():
         default=7,
         help="Number of days to backtest (default: 7)",
     )
+    parser.add_argument(
+        "--stake",
+        type=float,
+        default=10.0,
+        help="Stake per bet in euros (default: 10.0)",
+    )
     args = parser.parse_args()
 
-    asyncio.run(run_backtest(days=args.days))
+    asyncio.run(run_backtest(days=args.days, stake=args.stake))
 
 
 if __name__ == "__main__":

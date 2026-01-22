@@ -93,7 +93,7 @@ def _extract_source_name(url: str) -> str:
         # Remove www. prefix and get first part of domain
         name = domain.replace("www.", "").split(".")[0]
         return name.capitalize()
-    except Exception:
+    except (ValueError, AttributeError):
         return "Unknown"
 
 

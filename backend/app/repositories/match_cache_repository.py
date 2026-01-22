@@ -2,7 +2,7 @@
 
 import json
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from sqlalchemy import delete, select
@@ -40,7 +40,7 @@ class MatchCacheRepository:
             return 0
 
         # Use naive UTC datetime for PostgreSQL TIMESTAMP WITHOUT TIME ZONE
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
         saved_count = 0
 
         for match in matches:
@@ -121,7 +121,9 @@ class MatchCacheRepository:
         query = select(ScrapedMatchCache).where(ScrapedMatchCache.sport == sport)
 
         if max_age_minutes is not None:
-            cutoff = datetime.utcnow() - timedelta(minutes=max_age_minutes)
+            cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(
+                minutes=max_age_minutes
+            )
             query = query.where(ScrapedMatchCache.scraped_at >= cutoff)
 
         # Order by kickoff time
@@ -172,7 +174,9 @@ class MatchCacheRepository:
 
         # Calculate age
         if newest_scrape:
-            age_minutes = (datetime.utcnow() - newest_scrape).total_seconds() / 60
+            age_minutes = (
+                datetime.now(timezone.utc).replace(tzinfo=None) - newest_scrape
+            ).total_seconds() / 60
         else:
             age_minutes = 9999
 
@@ -203,7 +207,7 @@ class MatchCacheRepository:
         Returns:
             Number of matches deleted
         """
-        cutoff = datetime.utcnow() - timedelta(hours=max_age_hours)
+        cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=max_age_hours)
         stmt = delete(ScrapedMatchCache).where(ScrapedMatchCache.scraped_at < cutoff)
         result = await self.session.execute(stmt)
         await self.session.commit()

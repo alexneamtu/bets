@@ -8,7 +8,7 @@ Now integrates LLM research to improve bet selection:
 
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 from app.adapters.dixon_coles_adapter import predict_match_dixon_coles
@@ -331,9 +331,13 @@ def find_value_bets(
             # Parse kickoff
             kickoff_str = match.get("kickoff", "")
             try:
-                kickoff = datetime.fromisoformat(kickoff_str) if kickoff_str else datetime.now()
+                kickoff = (
+                    datetime.fromisoformat(kickoff_str)
+                    if kickoff_str
+                    else datetime.now(timezone.utc)
+                )
             except (ValueError, TypeError):
-                kickoff = datetime.now()
+                kickoff = datetime.now(timezone.utc)
 
             value_bets.append(
                 ValueBet(
