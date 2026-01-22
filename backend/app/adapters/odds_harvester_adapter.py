@@ -1,6 +1,6 @@
 """
-Odds scraper adapter using ScrapingService
-Falls back to file cache, then mock data when scraping fails
+Odds scraper adapter using database cache.
+Falls back to mock data when database is empty.
 """
 
 import asyncio
@@ -10,8 +10,9 @@ from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, List, Optional, Set
 
 from app.config import settings
+from app.db.session import get_session
 from app.models.match import Match, Odds
-from app.services.matches_cache import load_matches_from_cache, load_tennis_from_cache
+from app.repositories.match_cache_repository import MatchCacheRepository
 
 if TYPE_CHECKING:
     from app.services.scraping_service import ScrapingService
@@ -193,54 +194,45 @@ def generate_mock_matches(count: int = 0) -> List[Match]:
 
 async def get_matches() -> List[Match]:
     """
-    Get matches with odds - uses ScrapingService if available, then file cache, then mock
+    Get matches with odds from database cache.
 
     Returns:
         List of Match objects with odds data
     """
-    # Try to use ScrapingService first
-    service = await _get_scraping_service()
-    if service is not None:
-        try:
-            response = await service.get_matches()
-            if response.matches:
-                matches = _convert_scraping_response_to_matches(response.matches)
-                if matches:
-                    logger.info(
-                        f"Got {len(matches)} matches from ScrapingService "
-                        f"(source={response.metadata.data_source}, "
-                        f"freshness={response.metadata.freshness})"
-                    )
-                    return matches
-        except Exception as e:
-            logger.error(f"ScrapingService failed: {e}")
-
-    # Try file-based cache (populated by daily job)
     all_matches: List[Match] = []
 
-    # Load football matches
-    cached_matches, metadata = load_matches_from_cache()
-    if cached_matches:
-        football_matches = _convert_scraping_response_to_matches(cached_matches, sport="football")
-        if football_matches:
-            logger.info(
-                f"Got {len(football_matches)} football matches from file cache "
-                f"(freshness={metadata.get('freshness', 'unknown') if metadata else 'unknown'}, "
-                f"age={metadata.get('minutes_old', '?') if metadata else '?'} min)"
-            )
-            all_matches.extend(football_matches)
+    try:
+        async with get_session() as session:
+            repo = MatchCacheRepository(session)
 
-    # Load tennis matches
-    tennis_cached, tennis_metadata = load_tennis_from_cache()
-    if tennis_cached:
-        tennis_matches = _convert_scraping_response_to_matches(tennis_cached, sport="tennis")
-        if tennis_matches:
-            logger.info(
-                f"Got {len(tennis_matches)} tennis matches from file cache "
-                f"(freshness={tennis_metadata.get('freshness', 'unknown') if tennis_metadata else 'unknown'}, "
-                f"age={tennis_metadata.get('minutes_old', '?') if tennis_metadata else '?'} min)"
-            )
-            all_matches.extend(tennis_matches)
+            # Load football matches from database
+            football_data, football_meta = await repo.load_matches("football")
+            if football_data:
+                football_matches = _convert_scraping_response_to_matches(
+                    football_data, sport="football"
+                )
+                if football_matches:
+                    logger.info(
+                        f"Got {len(football_matches)} football matches from database "
+                        f"(freshness={football_meta.get('freshness', 'unknown') if football_meta else 'unknown'}, "
+                        f"age={football_meta.get('minutes_old', '?') if football_meta else '?'} min)"
+                    )
+                    all_matches.extend(football_matches)
+
+            # Load tennis matches from database
+            tennis_data, tennis_meta = await repo.load_matches("tennis")
+            if tennis_data:
+                tennis_matches = _convert_scraping_response_to_matches(tennis_data, sport="tennis")
+                if tennis_matches:
+                    logger.info(
+                        f"Got {len(tennis_matches)} tennis matches from database "
+                        f"(freshness={tennis_meta.get('freshness', 'unknown') if tennis_meta else 'unknown'}, "
+                        f"age={tennis_meta.get('minutes_old', '?') if tennis_meta else '?'} min)"
+                    )
+                    all_matches.extend(tennis_matches)
+
+    except Exception as e:
+        logger.error(f"Failed to load matches from database: {e}")
 
     if all_matches:
         return all_matches

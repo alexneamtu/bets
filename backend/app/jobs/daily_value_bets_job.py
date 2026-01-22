@@ -19,15 +19,11 @@ from app.adapters.sofascore_adapter import fetch_all_matches as fetch_sofascore_
 from app.config import settings
 from app.db.session import get_session
 from app.repositories.daily_pick_repository import save_daily_pick
+from app.repositories.match_cache_repository import MatchCacheRepository
 from app.scrapers.superbet_scraper import SuperbetScraper
 from app.services.daily_pick_service import generate_daily_picks
 from app.services.job_status_service import update_job_progress
 from app.services.match_merger_service import merge_football_matches, merge_tennis_matches
-from app.services.matches_cache import (
-    save_matches_to_cache,
-    save_tennis_to_cache,
-    sync_file_cache_to_db,
-)
 from app.services.scheduler_service import get_scheduler
 from app.services.team_ratings_service import update_team_ratings_from_history
 from app.services.telegram_service import get_telegram_service
@@ -86,25 +82,24 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
             logger.warning("No matches after merging, skipping")
             return {"football_matches": 0, "tennis_matches": 0, "value_bets": 0}
 
-        # 4. Save to cache for API access
-        update_progress(62, "Saving to cache...")
-        if matches:
-            save_matches_to_cache(matches)
-        if tennis_matches:
-            save_tennis_to_cache(tennis_matches)
-
-        # 5. Sync to database for persistence across deployments
-        update_progress(65, "Syncing to database...")
+        # 4. Save matches to database
+        update_progress(62, "Saving matches to database...")
         try:
             async with get_session() as session:
-                sync_result = await sync_file_cache_to_db(session)
-                logger.info(f"Synced to database: {sync_result}")
+                repo = MatchCacheRepository(session)
+                if matches:
+                    football_saved = await repo.save_matches(matches, "football")
+                    logger.info(f"Saved {football_saved} football matches to database")
+                if tennis_matches:
+                    tennis_saved = await repo.save_matches(tennis_matches, "tennis")
+                    logger.info(f"Saved {tennis_saved} tennis matches to database")
         except Exception as e:
-            logger.warning(f"Failed to sync to database (non-fatal): {e}")
+            logger.error(f"Failed to save matches to database: {e}", exc_info=True)
+            raise
 
         # 6. Update team ratings from accumulated historical data
         update_progress(70, "Updating team ratings...")
-        teams_updated = update_team_ratings_from_history()
+        teams_updated = await update_team_ratings_from_history()
         logger.info(f"Updated ratings for {teams_updated} teams from historical data")
 
         # 7. Find football value bets (70-80%)

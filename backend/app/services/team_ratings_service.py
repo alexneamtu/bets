@@ -9,8 +9,10 @@ import json
 import logging
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
-from app.services.matches_cache import load_matches_from_cache
+from app.db.session import get_session
+from app.repositories.match_cache_repository import MatchCacheRepository
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +27,7 @@ def odds_to_probability(odds: float) -> float:
     return 1.0 / odds
 
 
-def calculate_team_ratings_from_history() -> dict[str, dict[str, float]]:
+async def calculate_team_ratings_from_history() -> dict[str, dict[str, float]]:
     """
     Calculate team ratings from historical match odds.
 
@@ -37,7 +39,15 @@ def calculate_team_ratings_from_history() -> dict[str, dict[str, float]]:
     Returns:
         Dictionary of team ratings: {team_name: {"attack": float, "defense": float}}
     """
-    matches, metadata = load_matches_from_cache()
+    # Load matches from database
+    matches: list[dict[str, Any]] = []
+    try:
+        async with get_session() as session:
+            repo = MatchCacheRepository(session)
+            matches, _ = await repo.load_matches("football")
+    except Exception as e:
+        logger.error(f"Failed to load matches from database: {e}")
+        return {}
 
     if not matches:
         logger.warning("No historical matches found in cache")
@@ -137,14 +147,14 @@ def save_team_ratings(ratings: dict[str, dict[str, float]]) -> None:
     logger.info(f"Saved ratings for {len(ratings)} teams to {RATINGS_FILE}")
 
 
-def update_team_ratings_from_history() -> int:
+async def update_team_ratings_from_history() -> int:
     """
     Main function: Calculate and save team ratings from historical data.
 
     Returns:
         Number of teams with updated ratings
     """
-    ratings = calculate_team_ratings_from_history()
+    ratings = await calculate_team_ratings_from_history()
 
     if ratings:
         save_team_ratings(ratings)

@@ -7,65 +7,77 @@ import pytest
 
 from app.adapters.odds_harvester_adapter import (
     ROMANIAN_TEAMS,
-    clear_scraping_service,
     generate_mock_matches,
     get_matches,
-    set_scraping_service,
 )
 from app.models.match import Match
 
 
-@pytest.fixture(autouse=True)
-def reset_service():
-    """Reset scraping service before each test"""
-    clear_scraping_service()
-    yield
-    clear_scraping_service()
-
-
 @pytest.mark.asyncio
-@patch("app.adapters.odds_harvester_adapter.load_tennis_from_cache")
-@patch("app.adapters.odds_harvester_adapter.load_matches_from_cache")
-async def test_get_matches_returns_empty_when_service_not_configured(
-    mock_load_cache: MagicMock, mock_load_tennis: MagicMock
+@patch("app.adapters.odds_harvester_adapter.get_session")
+async def test_get_matches_returns_empty_when_database_empty(
+    mock_get_session: MagicMock,
 ):
-    """Should return empty list when no service configured and no cache"""
-    mock_load_cache.return_value = ([], None)  # No cached data
-    mock_load_tennis.return_value = ([], None)  # No cached tennis data
-    matches = await get_matches()
+    """Should return empty list when database has no matches"""
+    mock_session = AsyncMock()
+    mock_repo = AsyncMock()
+    mock_repo.load_matches.return_value = ([], None)
 
-    # Without service or cache, returns empty list (no mock data)
+    # Create proper async context manager
+    mock_context = AsyncMock()
+    mock_context.__aenter__.return_value = mock_session
+    mock_context.__aexit__.return_value = None
+    mock_get_session.return_value = mock_context
+
+    with patch(
+        "app.adapters.odds_harvester_adapter.MatchCacheRepository",
+        return_value=mock_repo,
+    ):
+        matches = await get_matches()
+
+    # Without data, returns empty list
     assert matches == []
 
 
 @pytest.mark.asyncio
-async def test_get_matches_uses_scraping_service_when_configured():
-    """Should use ScrapingService when properly configured"""
-    mock_service = AsyncMock()
-    mock_response = MagicMock()
-    mock_response.matches = [
-        {
-            "match_id": 1,
-            "home_team": "FCSB",
-            "away_team": "CFR Cluj",
-            "home_win_odds": 2.50,
-            "draw_odds": 3.20,
-            "away_win_odds": 2.80,
-            "kickoff": datetime.now(timezone.utc).isoformat(),
-            "league": "Liga 1",
-        }
+@patch("app.adapters.odds_harvester_adapter.get_session")
+async def test_get_matches_loads_from_database(mock_get_session: MagicMock):
+    """Should load matches from database"""
+    mock_session = AsyncMock()
+    mock_repo = AsyncMock()
+
+    # Football matches from database
+    mock_repo.load_matches.side_effect = [
+        (
+            [
+                {
+                    "match_id": 1,
+                    "home_team": "FCSB",
+                    "away_team": "CFR Cluj",
+                    "home_win_odds": 2.50,
+                    "draw_odds": 3.20,
+                    "away_win_odds": 2.80,
+                    "kickoff": datetime.now(timezone.utc).isoformat(),
+                    "league": "Liga 1",
+                    "status": "scheduled",
+                }
+            ],
+            {"freshness": "fresh", "minutes_old": 5},
+        ),
+        ([], None),  # Tennis matches
     ]
-    mock_response.metadata = MagicMock()
-    mock_response.metadata.data_source = "scraped"
-    mock_response.metadata.freshness = "fresh"
-    mock_response.metadata.minutes_old = 0
-    mock_service.get_matches.return_value = mock_response
 
-    set_scraping_service(mock_service)
+    mock_context = AsyncMock()
+    mock_context.__aenter__.return_value = mock_session
+    mock_context.__aexit__.return_value = None
+    mock_get_session.return_value = mock_context
 
-    matches = await get_matches()
+    with patch(
+        "app.adapters.odds_harvester_adapter.MatchCacheRepository",
+        return_value=mock_repo,
+    ):
+        matches = await get_matches()
 
-    mock_service.get_matches.assert_called_once()
     assert len(matches) == 1
     assert matches[0].home_team == "FCSB"
     assert matches[0].away_team == "CFR Cluj"
@@ -75,66 +87,81 @@ async def test_get_matches_uses_scraping_service_when_configured():
 
 
 @pytest.mark.asyncio
-@patch("app.adapters.odds_harvester_adapter.load_tennis_from_cache")
-@patch("app.adapters.odds_harvester_adapter.load_matches_from_cache")
-async def test_get_matches_returns_empty_on_service_error(
-    mock_load_cache: MagicMock, mock_load_tennis: MagicMock
+@patch("app.adapters.odds_harvester_adapter.get_session")
+async def test_get_matches_returns_empty_on_database_error(
+    mock_get_session: MagicMock,
 ):
-    """Should return empty list when service raises exception and no cache"""
-    mock_load_cache.return_value = ([], None)  # No cached data
-    mock_load_tennis.return_value = ([], None)  # No cached tennis data
-    mock_service = AsyncMock()
-    mock_service.get_matches.side_effect = Exception("Service error")
-
-    set_scraping_service(mock_service)
+    """Should return empty list when database access fails"""
+    mock_get_session.side_effect = Exception("Database error")
 
     matches = await get_matches()
 
-    # Without cache fallback, returns empty list (no mock data)
+    # On database error, returns empty list
     assert matches == []
 
 
 @pytest.mark.asyncio
-@patch("app.adapters.odds_harvester_adapter.load_tennis_from_cache")
-@patch("app.adapters.odds_harvester_adapter.load_matches_from_cache")
-async def test_get_matches_returns_empty_when_service_returns_empty(
-    mock_load_cache: MagicMock, mock_load_tennis: MagicMock
+@patch("app.adapters.odds_harvester_adapter.get_session")
+async def test_get_matches_loads_both_football_and_tennis(
+    mock_get_session: MagicMock,
 ):
-    """Should return empty list when service returns no matches and no cache"""
-    mock_load_cache.return_value = ([], None)  # No cached data
-    mock_load_tennis.return_value = ([], None)  # No cached tennis data
-    mock_service = AsyncMock()
-    mock_response = MagicMock()
-    mock_response.matches = []
-    mock_service.get_matches.return_value = mock_response
+    """Should load both football and tennis matches from database"""
+    mock_session = AsyncMock()
+    mock_repo = AsyncMock()
 
-    set_scraping_service(mock_service)
+    # Football and tennis matches from database
+    mock_repo.load_matches.side_effect = [
+        (
+            [
+                {
+                    "match_id": 1,
+                    "home_team": "FCSB",
+                    "away_team": "CFR Cluj",
+                    "home_win_odds": 2.50,
+                    "draw_odds": 3.20,
+                    "away_win_odds": 2.80,
+                    "kickoff": datetime.now(timezone.utc).isoformat(),
+                    "league": "Liga 1",
+                    "status": "scheduled",
+                }
+            ],
+            {"freshness": "fresh", "minutes_old": 5},
+        ),
+        (
+            [
+                {
+                    "match_id": 1001,
+                    "player1": "Player A",
+                    "player2": "Player B",
+                    "player1_odds": 1.80,
+                    "player2_odds": 2.10,
+                    "kickoff": datetime.now(timezone.utc).isoformat(),
+                    "tournament": "ATP Tour",
+                    "status": "scheduled",
+                }
+            ],
+            {"freshness": "fresh", "minutes_old": 5},
+        ),
+    ]
 
-    matches = await get_matches()
+    mock_context = AsyncMock()
+    mock_context.__aenter__.return_value = mock_session
+    mock_context.__aexit__.return_value = None
+    mock_get_session.return_value = mock_context
 
-    # Without cache fallback, returns empty list (no mock data)
-    assert matches == []
+    with patch(
+        "app.adapters.odds_harvester_adapter.MatchCacheRepository",
+        return_value=mock_repo,
+    ):
+        matches = await get_matches()
 
-
-@pytest.mark.asyncio
-@patch("app.adapters.odds_harvester_adapter.load_tennis_from_cache")
-@patch("app.adapters.odds_harvester_adapter.load_matches_from_cache")
-async def test_clear_scraping_service_stops_using_service(
-    mock_load_cache: MagicMock, mock_load_tennis: MagicMock
-):
-    """Should stop using service after clearing it"""
-    mock_load_cache.return_value = ([], None)  # No cached data
-    mock_load_tennis.return_value = ([], None)  # No cached tennis data
-    mock_service = AsyncMock()
-    set_scraping_service(mock_service)
-
-    clear_scraping_service()
-
-    matches = await get_matches()
-
-    mock_service.get_matches.assert_not_called()
-    # Without service or cache, returns empty list
-    assert matches == []
+    assert len(matches) == 2
+    # Check football match
+    football = [m for m in matches if m.sport == "football"][0]
+    assert football.home_team == "FCSB"
+    # Check tennis match
+    tennis = [m for m in matches if m.sport == "tennis"][0]
+    assert tennis.home_team == "Player A"
 
 
 def test_generate_mock_matches_creates_valid_matches():
@@ -175,45 +202,44 @@ def test_generate_mock_matches_handles_team_reuse():
 
 
 @pytest.mark.asyncio
-async def test_get_matches_converts_response_correctly():
-    """Should correctly convert ScrapingService response to Match models"""
-    mock_service = AsyncMock()
-    mock_response = MagicMock()
-    mock_response.matches = [
-        {
-            "match_id": 42,
-            "home_team": "Rapid București",
-            "away_team": "Dinamo București",
-            "home_win_odds": 1.85,
-            "draw_odds": 3.50,
-            "away_win_odds": 4.20,
-            "kickoff": "2026-01-20T18:00:00+00:00",
-            "league": "Liga 1",
-        },
-        {
-            "match_id": 43,
-            "home_team": "Universitatea Craiova",
-            "away_team": "Sepsi OSK",
-            "home_win_odds": 2.10,
-            "draw_odds": 3.30,
-            "away_win_odds": 3.40,
-            "kickoff": "2026-01-21T20:30:00+00:00",
-            "league": "Liga 1",
-        },
+@patch("app.adapters.odds_harvester_adapter.get_session")
+async def test_get_matches_normalizes_status(mock_get_session: MagicMock):
+    """Should normalize status from SofaScore format to frontend format"""
+    mock_session = AsyncMock()
+    mock_repo = AsyncMock()
+
+    # Match with SofaScore status
+    mock_repo.load_matches.side_effect = [
+        (
+            [
+                {
+                    "match_id": 1,
+                    "home_team": "FCSB",
+                    "away_team": "CFR Cluj",
+                    "home_win_odds": 2.50,
+                    "draw_odds": 3.20,
+                    "away_win_odds": 2.80,
+                    "kickoff": datetime.now(timezone.utc).isoformat(),
+                    "league": "Liga 1",
+                    "status": "finished",  # SofaScore status
+                }
+            ],
+            {"freshness": "fresh", "minutes_old": 5},
+        ),
+        ([], None),
     ]
-    mock_response.metadata = MagicMock()
-    mock_response.metadata.data_source = "database"
-    mock_response.metadata.freshness = "stale"
-    mock_response.metadata.minutes_old = 45
-    mock_service.get_matches.return_value = mock_response
 
-    set_scraping_service(mock_service)
+    mock_context = AsyncMock()
+    mock_context.__aenter__.return_value = mock_session
+    mock_context.__aexit__.return_value = None
+    mock_get_session.return_value = mock_context
 
-    matches = await get_matches()
+    with patch(
+        "app.adapters.odds_harvester_adapter.MatchCacheRepository",
+        return_value=mock_repo,
+    ):
+        matches = await get_matches()
 
-    assert len(matches) == 2
-    assert matches[0].id == 42
-    assert matches[0].home_team == "Rapid București"
-    assert matches[0].away_team == "Dinamo București"
-    assert matches[1].id == 43
-    assert matches[1].league == "Liga 1"
+    assert len(matches) == 1
+    # Status should be normalized to "completed"
+    assert matches[0].status == "completed"

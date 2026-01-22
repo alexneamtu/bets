@@ -49,7 +49,6 @@ from app.models.match import (
     ValueBetResponse,
     ValueBetsResponse,
 )
-from app.services.matches_cache import load_tennis_from_cache, restore_cache_from_db
 from app.services.scheduler_service import shutdown_scheduler, start_scheduler
 from app.services.tennis_value_service import find_tennis_value_bets
 from app.services.value_filter_service import calculate_potential_win, find_value_bets
@@ -78,15 +77,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Manage application startup and shutdown."""
     # Startup
     logger.info("Starting application...")
-
-    # Restore cached matches from database (survives deployments)
-    try:
-        async with get_session() as session:
-            restored = await restore_cache_from_db(session)
-            if restored["football"] or restored["tennis"]:
-                logger.info(f"Restored cache from database: {restored}")
-    except Exception as e:
-        logger.warning(f"Failed to restore cache from database (non-fatal): {e}")
 
     # Start scheduler and register jobs
     schedule_daily_value_bets_job()
@@ -673,11 +663,12 @@ async def get_value_bets(
     - sport: Filter by sport type (football, tennis, or all/none for both)
     """
     try:
-        # Get matches
+        # Get matches from database (includes both football and tennis)
         matches = await get_matches()
 
-        # Filter football matches
+        # Filter by sport
         football_matches = [m for m in matches if m.sport == "football"]
+        tennis_matches = [m for m in matches if m.sport == "tennis"]
 
         # Convert football matches to dict format for value filter
         matches_data = []
@@ -698,10 +689,24 @@ async def get_value_bets(
         # Find football value bets
         football_value_bets = find_value_bets(matches_data) if matches_data else []
 
-        # Get tennis value bets from cache
-        tennis_cached, _ = load_tennis_from_cache()
+        # Convert tennis matches to dict format for value filter
+        tennis_data = []
+        for m in tennis_matches:
+            tennis_data.append(
+                {
+                    "match_id": m.id,
+                    "player1": m.home_team,
+                    "player2": m.away_team,
+                    "tournament": m.league or "Tennis",
+                    "player1_odds": m.odds.home_win,
+                    "player2_odds": m.odds.away_win,
+                    "kickoff": m.kickoff,
+                }
+            )
+
+        # Find tennis value bets
         tennis_value_bets: list[TennisValueBetResponse] = (
-            find_tennis_value_bets(tennis_cached) if tennis_cached else []
+            find_tennis_value_bets(tennis_data) if tennis_data else []
         )
 
         # Convert to response models
@@ -768,7 +773,7 @@ async def get_value_bets(
         # This matches what Telegram sends - both sports combined
         main_ticket, alt_ticket = _generate_ticket_recommendations(response_bets)
 
-        total_analyzed = len(matches_data) + (len(tennis_cached) if tennis_cached else 0)
+        total_analyzed = len(matches_data) + (len(tennis_data) if tennis_data else 0)
 
         return ValueBetsResponse(
             value_bets=response_bets,

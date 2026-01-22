@@ -10,12 +10,8 @@ from typing import Any
 
 from app.adapters.sofascore_adapter import fetch_all_matches as fetch_sofascore_matches
 from app.config import settings
-from app.services.matches_cache import (
-    load_matches_from_cache,
-    load_tennis_from_cache,
-    save_matches_to_cache,
-    save_tennis_to_cache,
-)
+from app.db.session import get_session
+from app.repositories.match_cache_repository import MatchCacheRepository
 from app.services.scheduler_service import get_scheduler
 
 logger = logging.getLogger(__name__)
@@ -36,53 +32,65 @@ async def run_match_refresh_job() -> dict[str, Any]:
             f"{len(sofascore_tennis)} tennis matches from SofaScore"
         )
 
-        # Load existing cached matches (to preserve odds)
-        cached_football, _ = load_matches_from_cache()
-        cached_tennis, _ = load_tennis_from_cache()
+        async with get_session() as session:
+            repo = MatchCacheRepository(session)
 
-        # Build lookup maps for existing matches with odds
-        football_odds_map: dict[tuple[str, str], dict[str, Any]] = {}
-        for match in cached_football:
-            key = (match.get("home_team", ""), match.get("away_team", ""))
-            if match.get("odds"):
-                football_odds_map[key] = match.get("odds")
+            # Load existing cached matches from database (to preserve odds)
+            cached_football, _ = await repo.load_matches("football")
+            cached_tennis, _ = await repo.load_matches("tennis")
 
-        tennis_odds_map: dict[tuple[str, str], dict[str, Any]] = {}
-        for match in cached_tennis:
-            key = (match.get("player1", ""), match.get("player2", ""))
-            if match.get("odds"):
-                tennis_odds_map[key] = match.get("odds")
+            # Build lookup maps for existing matches with odds
+            football_odds_map: dict[tuple[str, str], dict[str, Any]] = {}
+            for match in cached_football:
+                key = (match.get("home_team", ""), match.get("away_team", ""))
+                if match.get("home_win_odds"):
+                    football_odds_map[key] = {
+                        "home_win_odds": match.get("home_win_odds"),
+                        "draw_odds": match.get("draw_odds"),
+                        "away_win_odds": match.get("away_win_odds"),
+                    }
 
-        # Update SofaScore matches with existing odds
-        updated_football = []
-        for match in sofascore_football:
-            key = (match.get("home_team", ""), match.get("away_team", ""))
-            if key in football_odds_map:
-                match["odds"] = football_odds_map[key]
-            updated_football.append(match)
+            tennis_odds_map: dict[tuple[str, str], dict[str, Any]] = {}
+            for match in cached_tennis:
+                key = (match.get("player1", ""), match.get("player2", ""))
+                if match.get("player1_odds"):
+                    tennis_odds_map[key] = {
+                        "player1_odds": match.get("player1_odds"),
+                        "player2_odds": match.get("player2_odds"),
+                    }
 
-        updated_tennis = []
-        for match in sofascore_tennis:
-            key = (match.get("player1", ""), match.get("player2", ""))
-            if key in tennis_odds_map:
-                match["odds"] = tennis_odds_map[key]
-            updated_tennis.append(match)
+            # Update SofaScore matches with existing odds
+            updated_football = []
+            for match in sofascore_football:
+                key = (match.get("home_team", ""), match.get("away_team", ""))
+                if key in football_odds_map:
+                    match.update(football_odds_map[key])
+                updated_football.append(match)
 
-        # Save to cache (merge=False to replace with fresh data)
-        if updated_football:
-            save_matches_to_cache(updated_football, merge=False)
-            logger.info(f"Saved {len(updated_football)} football matches to cache")
+            updated_tennis = []
+            for match in sofascore_tennis:
+                key = (match.get("player1", ""), match.get("player2", ""))
+                if key in tennis_odds_map:
+                    match.update(tennis_odds_map[key])
+                updated_tennis.append(match)
 
-        if updated_tennis:
-            save_tennis_to_cache(updated_tennis, merge=False)
-            logger.info(f"Saved {len(updated_tennis)} tennis matches to cache")
+            # Save to database
+            football_saved = 0
+            tennis_saved = 0
+            if updated_football:
+                football_saved = await repo.save_matches(updated_football, "football")
+                logger.info(f"Saved {football_saved} football matches to database")
+
+            if updated_tennis:
+                tennis_saved = await repo.save_matches(updated_tennis, "tennis")
+                logger.info(f"Saved {tennis_saved} tennis matches to database")
 
         result = {
             "status": "success",
             "football_matches": len(updated_football),
             "tennis_matches": len(updated_tennis),
-            "football_with_odds": sum(1 for m in updated_football if m.get("odds")),
-            "tennis_with_odds": sum(1 for m in updated_tennis if m.get("odds")),
+            "football_with_odds": sum(1 for m in updated_football if m.get("home_win_odds")),
+            "tennis_with_odds": sum(1 for m in updated_tennis if m.get("player1_odds")),
         }
 
         logger.info(f"Match refresh completed: {result}")
