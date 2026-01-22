@@ -84,6 +84,38 @@ MATCH_DURATION_HOURS = {
 }
 
 
+def _normalize_kickoff_to_utc(kickoff_str: str | None) -> str:
+    """
+    Normalize kickoff time to UTC ISO format with Z suffix.
+
+    This ensures the frontend parses the time as UTC, not local time.
+    Input formats handled:
+    - ISO with Z suffix: "2026-01-22T12:56:00Z"
+    - ISO with offset: "2026-01-22T12:56:00+00:00"
+    - Naive ISO (assumed UTC): "2026-01-22T12:56:00"
+    """
+    if not kickoff_str:
+        return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    try:
+        # Already has Z suffix
+        if kickoff_str.endswith("Z"):
+            return kickoff_str
+
+        # Parse and convert to UTC
+        if "+" in kickoff_str or kickoff_str.count("-") > 2:
+            # Has timezone offset
+            dt = datetime.fromisoformat(kickoff_str.replace("Z", "+00:00"))
+        else:
+            # Naive datetime - assume UTC
+            dt = datetime.fromisoformat(kickoff_str).replace(tzinfo=timezone.utc)
+
+        # Return as UTC with Z suffix
+        return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (ValueError, TypeError):
+        return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _compute_status_from_kickoff(
     kickoff_str: str | None,
     explicit_status: str | None,
@@ -151,8 +183,9 @@ def _convert_scraping_response_to_matches(
     result: List[Match] = []
     for idx, match_dict in enumerate(matches_data):
         try:
-            # Get kickoff for status computation
-            kickoff_str = match_dict.get("kickoff") or datetime.now(timezone.utc).isoformat()
+            # Normalize kickoff to UTC with Z suffix for consistent frontend parsing
+            raw_kickoff = match_dict.get("kickoff")
+            kickoff_str = _normalize_kickoff_to_utc(raw_kickoff)
             explicit_status = match_dict.get("status")
 
             if sport == "tennis":
