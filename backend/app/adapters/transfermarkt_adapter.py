@@ -6,7 +6,6 @@ Provides injury data, squad depth, and player availability information.
 
 import logging
 import re
-from datetime import datetime, timezone
 from typing import Any, Optional
 
 import httpx

@@ -6,7 +6,7 @@ Fetches posts from sports subreddits like r/soccer, r/soccerbetting, r/tennis.
 
 import logging
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any
 
 import httpx
 from cachetools import TTLCache
