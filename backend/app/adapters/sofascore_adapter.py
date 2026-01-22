@@ -3,6 +3,11 @@ SofaScore adapter for fetching match data with correct leagues.
 
 SofaScore provides accurate match metadata (teams, leagues, kickoff times)
 but does NOT provide odds. Odds must come from a separate source (Superbet).
+
+Includes fallback chain:
+1. SofaScore (primary - best coverage)
+2. TheSportsDB (fallback - free, covers Romanian leagues)
+3. ESPN API (fallback - free, major leagues + tennis)
 """
 
 import asyncio
@@ -14,10 +19,34 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
+# Track which source was used (for logging/debugging)
+_last_source_used: str = "none"
+
 # SofaScore API endpoints
 SOFASCORE_BASE_URL = "https://api.sofascore.com/api/v1"
 SOFASCORE_FOOTBALL_EVENTS = f"{SOFASCORE_BASE_URL}/sport/football/scheduled-events"
 SOFASCORE_TENNIS_EVENTS = f"{SOFASCORE_BASE_URL}/sport/tennis/scheduled-events"
+
+# TheSportsDB API (free, covers many leagues including Romanian)
+THESPORTSDB_URL = "https://www.thesportsdb.com/api/v1/json/3/eventsday.php"
+THESPORTSDB_NEXT_URL = "https://www.thesportsdb.com/api/v1/json/3/eventsnextleague.php"
+
+# ESPN API endpoints (free, no key required)
+ESPN_SOCCER_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/soccer/{league}/scoreboard"
+ESPN_TENNIS_ATP = "https://site.api.espn.com/apis/site/v2/sports/tennis/atp/scoreboard"
+ESPN_TENNIS_WTA = "https://site.api.espn.com/apis/site/v2/sports/tennis/wta/scoreboard"
+
+# ESPN league IDs for major soccer leagues
+ESPN_SOCCER_LEAGUES = [
+    "eng.1",  # Premier League
+    "esp.1",  # La Liga
+    "ita.1",  # Serie A
+    "ger.1",  # Bundesliga
+    "fra.1",  # Ligue 1
+    "uefa.champions",  # Champions League
+    "uefa.europa",  # Europa League
+    "rom.1",  # Romanian Liga 1
+]
 
 # Default headers to avoid being blocked
 DEFAULT_HEADERS = {
@@ -273,37 +302,398 @@ async def fetch_tennis_matches(
     return matches
 
 
+async def _fetch_football_thesportsdb(
+    target_date: Optional[date] = None,
+    days_ahead: int = 3,
+) -> list[dict[str, Any]]:
+    """
+    Fetch football matches from TheSportsDB (fallback).
+
+    TheSportsDB is free and covers many leagues including Romanian Liga 1.
+    """
+    if target_date is None:
+        target_date = date.today()
+
+    matches: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+
+    async with httpx.AsyncClient(timeout=15.0, headers=DEFAULT_HEADERS) as client:
+        for day_offset in range(days_ahead):
+            fetch_date = target_date + timedelta(days=day_offset)
+            date_str = fetch_date.strftime("%Y-%m-%d")
+
+            try:
+                response = await client.get(
+                    THESPORTSDB_URL,
+                    params={"d": date_str, "s": "Soccer"},
+                )
+
+                if response.status_code != 200:
+                    logger.debug(f"TheSportsDB returned {response.status_code} for {date_str}")
+                    continue
+
+                data = response.json()
+                events = data.get("events") or []
+
+                logger.info(f"TheSportsDB returned {len(events)} soccer events for {date_str}")
+
+                for event in events:
+                    event_id = event.get("idEvent")
+                    if not event_id or event_id in seen_ids:
+                        continue
+                    seen_ids.add(event_id)
+
+                    # Parse kickoff time
+                    event_date = event.get("dateEvent", "")
+                    event_time = event.get("strTime", "00:00:00")
+                    try:
+                        kickoff_str = f"{event_date}T{event_time}Z"
+                        kickoff_dt = datetime.fromisoformat(kickoff_str.replace("Z", "+00:00"))
+                        kickoff = kickoff_dt.isoformat()
+                    except Exception:
+                        kickoff = datetime.now(timezone.utc).isoformat()
+
+                    # Determine status
+                    status = "scheduled"
+                    if event.get("intHomeScore") is not None:
+                        status = "finished"
+                    elif event.get("strStatus") == "Match Finished":
+                        status = "finished"
+
+                    league_name = event.get("strLeague", "Unknown")
+                    country = event.get("strCountry", "")
+                    league = f"{country} - {league_name}" if country else league_name
+
+                    match_data = {
+                        "thesportsdb_id": event_id,
+                        "home_team": event.get("strHomeTeam", "Unknown"),
+                        "away_team": event.get("strAwayTeam", "Unknown"),
+                        "league": league,
+                        "kickoff": kickoff,
+                        "status": status,
+                        "sport": "football",
+                        "home_team_normalized": _normalize_team_name(event.get("strHomeTeam", "")),
+                        "away_team_normalized": _normalize_team_name(event.get("strAwayTeam", "")),
+                    }
+
+                    # Include scores if available
+                    if event.get("intHomeScore") is not None:
+                        match_data["home_score"] = int(event.get("intHomeScore"))
+                    if event.get("intAwayScore") is not None:
+                        match_data["away_score"] = int(event.get("intAwayScore"))
+
+                    matches.append(match_data)
+
+            except Exception as e:
+                logger.error(f"TheSportsDB error for {date_str}: {e}")
+                continue
+
+    logger.info(f"Fetched {len(matches)} total football matches from TheSportsDB")
+    return matches
+
+
+async def _fetch_football_espn(
+    target_date: Optional[date] = None,
+    days_ahead: int = 3,
+) -> list[dict[str, Any]]:
+    """
+    Fetch football matches from ESPN API (fallback).
+
+    ESPN covers major leagues but has good data quality.
+    """
+    if target_date is None:
+        target_date = date.today()
+
+    matches: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+
+    async with httpx.AsyncClient(timeout=15.0, headers=DEFAULT_HEADERS) as client:
+        for league_id in ESPN_SOCCER_LEAGUES:
+            try:
+                url = ESPN_SOCCER_SCOREBOARD.format(league=league_id)
+                response = await client.get(url)
+
+                if response.status_code != 200:
+                    logger.debug(f"ESPN returned {response.status_code} for {league_id}")
+                    continue
+
+                data = response.json()
+                events = data.get("events", [])
+
+                for event in events:
+                    event_id = event.get("id")
+                    if not event_id or event_id in seen_ids:
+                        continue
+                    seen_ids.add(event_id)
+
+                    # Parse event date and check if within range
+                    event_date_str = event.get("date", "")
+                    try:
+                        event_dt = datetime.fromisoformat(event_date_str.replace("Z", "+00:00"))
+                        event_date = event_dt.date()
+                        if event_date < target_date or event_date > target_date + timedelta(
+                            days=days_ahead
+                        ):
+                            continue
+                        kickoff = event_dt.isoformat()
+                    except Exception:
+                        kickoff = datetime.now(timezone.utc).isoformat()
+
+                    # Get team names
+                    competitions = event.get("competitions", [])
+                    if not competitions:
+                        continue
+
+                    competition = competitions[0]
+                    competitors = competition.get("competitors", [])
+                    if len(competitors) < 2:
+                        continue
+
+                    # Find home and away teams
+                    home_team = None
+                    away_team = None
+                    home_score = None
+                    away_score = None
+                    for comp in competitors:
+                        team_name = comp.get("team", {}).get("displayName", "Unknown")
+                        score = comp.get("score")
+                        if comp.get("homeAway") == "home":
+                            home_team = team_name
+                            home_score = score
+                        else:
+                            away_team = team_name
+                            away_score = score
+
+                    if not home_team or not away_team:
+                        continue
+
+                    # Determine status
+                    status_data = competition.get("status", {}).get("type", {})
+                    status_name = status_data.get("name", "").lower()
+                    if status_name == "final":
+                        status = "finished"
+                    elif status_name in ("in_progress", "halftime"):
+                        status = "live"
+                    else:
+                        status = "scheduled"
+
+                    # Get league name
+                    league = data.get("leagues", [{}])[0].get("name", league_id)
+
+                    match_data = {
+                        "espn_id": event_id,
+                        "home_team": home_team,
+                        "away_team": away_team,
+                        "league": league,
+                        "kickoff": kickoff,
+                        "status": status,
+                        "sport": "football",
+                        "home_team_normalized": _normalize_team_name(home_team),
+                        "away_team_normalized": _normalize_team_name(away_team),
+                    }
+
+                    if home_score is not None:
+                        try:
+                            match_data["home_score"] = int(home_score)
+                        except (ValueError, TypeError):
+                            pass
+                    if away_score is not None:
+                        try:
+                            match_data["away_score"] = int(away_score)
+                        except (ValueError, TypeError):
+                            pass
+
+                    matches.append(match_data)
+
+            except Exception as e:
+                logger.error(f"ESPN error for league {league_id}: {e}")
+                continue
+
+    logger.info(f"Fetched {len(matches)} total football matches from ESPN")
+    return matches
+
+
+async def _fetch_tennis_espn(
+    target_date: Optional[date] = None,
+    days_ahead: int = 3,
+) -> list[dict[str, Any]]:
+    """
+    Fetch tennis matches from ESPN API (fallback).
+    """
+    if target_date is None:
+        target_date = date.today()
+
+    matches: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+
+    async with httpx.AsyncClient(timeout=15.0, headers=DEFAULT_HEADERS) as client:
+        for url in [ESPN_TENNIS_ATP, ESPN_TENNIS_WTA]:
+            try:
+                response = await client.get(url)
+
+                if response.status_code != 200:
+                    logger.debug(f"ESPN Tennis returned {response.status_code}")
+                    continue
+
+                data = response.json()
+                events = data.get("events", [])
+
+                for event in events:
+                    event_id = event.get("id")
+                    if not event_id or event_id in seen_ids:
+                        continue
+                    seen_ids.add(event_id)
+
+                    # Parse event date
+                    event_date_str = event.get("date", "")
+                    try:
+                        event_dt = datetime.fromisoformat(event_date_str.replace("Z", "+00:00"))
+                        event_date = event_dt.date()
+                        if event_date < target_date or event_date > target_date + timedelta(
+                            days=days_ahead
+                        ):
+                            continue
+                        kickoff = event_dt.isoformat()
+                    except Exception:
+                        kickoff = datetime.now(timezone.utc).isoformat()
+
+                    # Get player names
+                    competitions = event.get("competitions", [])
+                    if not competitions:
+                        continue
+
+                    competition = competitions[0]
+                    competitors = competition.get("competitors", [])
+                    if len(competitors) < 2:
+                        continue
+
+                    player1 = competitors[0].get("athlete", {}).get("displayName", "Unknown")
+                    player2 = competitors[1].get("athlete", {}).get("displayName", "Unknown")
+
+                    # Fallback to team name if no athlete
+                    if player1 == "Unknown":
+                        player1 = competitors[0].get("team", {}).get("displayName", "Unknown")
+                    if player2 == "Unknown":
+                        player2 = competitors[1].get("team", {}).get("displayName", "Unknown")
+
+                    # Determine status
+                    status_data = competition.get("status", {}).get("type", {})
+                    status_name = status_data.get("name", "").lower()
+                    if status_name == "final":
+                        status = "finished"
+                    elif status_name in ("in_progress", "halftime"):
+                        status = "live"
+                    else:
+                        status = "scheduled"
+
+                    # Get tournament name
+                    tournament = event.get("name", "Tennis")
+
+                    match_data = {
+                        "espn_id": event_id,
+                        "player1": player1,
+                        "player2": player2,
+                        "tournament": tournament,
+                        "kickoff": kickoff,
+                        "status": status,
+                        "sport": "tennis",
+                        "player1_normalized": _normalize_team_name(player1),
+                        "player2_normalized": _normalize_team_name(player2),
+                    }
+
+                    matches.append(match_data)
+
+            except Exception as e:
+                logger.error(f"ESPN Tennis error: {e}")
+                continue
+
+    logger.info(f"Fetched {len(matches)} total tennis matches from ESPN")
+    return matches
+
+
 async def fetch_all_matches(
     target_date: Optional[date] = None,
     days_ahead: int = 3,
 ) -> dict[str, list[dict[str, Any]]]:
     """
-    Fetch all matches (football + tennis) from SofaScore.
+    Fetch all matches (football + tennis) with fallback chain.
+
+    Fallback order:
+    1. SofaScore (best coverage, but may be blocked)
+    2. TheSportsDB (free, covers Romanian leagues)
+    3. ESPN (major leagues + tennis)
 
     Returns:
         Dictionary with 'football' and 'tennis' keys
     """
-    football_task = fetch_football_matches(target_date, days_ahead)
-    tennis_task = fetch_tennis_matches(target_date, days_ahead)
+    global _last_source_used
 
-    results = await asyncio.gather(
-        football_task,
-        tennis_task,
-        return_exceptions=True,
-    )
+    # Try SofaScore first
+    football_matches: list[dict[str, Any]] = []
+    tennis_matches: list[dict[str, Any]] = []
 
-    # Handle exceptions with explicit type annotations
-    football_matches: list[dict[str, Any]] = (
-        [] if isinstance(results[0], BaseException) else results[0]
-    )
-    tennis_matches: list[dict[str, Any]] = (
-        [] if isinstance(results[1], BaseException) else results[1]
-    )
+    # Fetch football with fallback
+    logger.info("Attempting to fetch football matches from SofaScore...")
+    try:
+        football_matches = await fetch_football_matches(target_date, days_ahead)
+        if football_matches:
+            _last_source_used = "sofascore"
+            logger.info(f"SofaScore: got {len(football_matches)} football matches")
+    except Exception as e:
+        logger.warning(f"SofaScore football failed: {e}")
 
-    if isinstance(results[0], BaseException):
-        logger.error(f"Failed to fetch football matches: {results[0]}")
-    if isinstance(results[1], BaseException):
-        logger.error(f"Failed to fetch tennis matches: {results[1]}")
+    # If SofaScore returned nothing, try fallbacks (combine for better coverage)
+    if not football_matches:
+        logger.info("SofaScore returned no football matches, trying fallback sources...")
+        _last_source_used = "fallback"
+
+        # Try TheSportsDB for broader league coverage (including Romanian)
+        try:
+            thesportsdb_matches = await _fetch_football_thesportsdb(target_date, days_ahead)
+            if thesportsdb_matches:
+                logger.info(f"TheSportsDB: got {len(thesportsdb_matches)} football matches")
+                football_matches.extend(thesportsdb_matches)
+        except Exception as e:
+            logger.warning(f"TheSportsDB football failed: {e}")
+
+        # Also try ESPN for major leagues (better data quality)
+        try:
+            espn_matches = await _fetch_football_espn(target_date, days_ahead)
+            if espn_matches:
+                logger.info(f"ESPN: got {len(espn_matches)} football matches")
+                # Deduplicate by team names (ESPN might overlap with TheSportsDB)
+                existing_keys = {
+                    (m["home_team_normalized"], m["away_team_normalized"]) for m in football_matches
+                }
+                for match in espn_matches:
+                    key = (match["home_team_normalized"], match["away_team_normalized"])
+                    if key not in existing_keys:
+                        football_matches.append(match)
+                        existing_keys.add(key)
+        except Exception as e:
+            logger.warning(f"ESPN football failed: {e}")
+
+    # Fetch tennis with fallback
+    logger.info("Attempting to fetch tennis matches from SofaScore...")
+    try:
+        tennis_matches = await fetch_tennis_matches(target_date, days_ahead)
+        if tennis_matches:
+            logger.info(f"SofaScore: got {len(tennis_matches)} tennis matches")
+    except Exception as e:
+        logger.warning(f"SofaScore tennis failed: {e}")
+
+    # If SofaScore returned nothing for tennis, try ESPN
+    if not tennis_matches:
+        logger.info("SofaScore returned no tennis matches, trying ESPN...")
+        try:
+            tennis_matches = await _fetch_tennis_espn(target_date, days_ahead)
+            if tennis_matches:
+                logger.info(f"ESPN: got {len(tennis_matches)} tennis matches")
+        except Exception as e:
+            logger.warning(f"ESPN tennis failed: {e}")
+
+    if not football_matches and not tennis_matches:
+        logger.error("All data sources failed to return matches!")
 
     return {
         "football": football_matches,
