@@ -18,6 +18,9 @@ logger = logging.getLogger(__name__)
 # Transfermarkt base URLs
 TM_BASE_URL = "https://www.transfermarkt.com"
 
+# Type alias for cache values (can be list of injuries or dict with home/away)
+CacheValue = list[dict[str, Any]] | dict[str, list[dict[str, Any]]]
+
 # Known team slugs and IDs for common leagues
 # Format: "team_name_normalized": ("slug", "team_id")
 TEAM_MAPPINGS: dict[str, tuple[str, str]] = {
@@ -52,7 +55,7 @@ REQUEST_TIMEOUT = 15.0
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
 
 # Cache results for 2 hours (injury data doesn't change frequently)
-_tm_cache: TTLCache[str, list[dict[str, Any]]] = TTLCache(maxsize=100, ttl=7200)
+_tm_cache: TTLCache[str, CacheValue] = TTLCache(maxsize=100, ttl=7200)
 
 
 def _normalize_team_name(name: str) -> str:
@@ -216,7 +219,11 @@ async def fetch_team_injuries(team_name: str) -> list[dict[str, Any]]:
     cache_key = f"injuries:{_normalize_team_name(team_name)}"
 
     if cache_key in _tm_cache:
-        return _tm_cache[cache_key]
+        cached = _tm_cache[cache_key]
+        # Cache stores list for single team injuries
+        if isinstance(cached, list):
+            return cached
+        return []
 
     mapping = _find_team_mapping(team_name)
 
@@ -249,7 +256,11 @@ async def fetch_match_injuries(
     cache_key = f"match_injuries:{_normalize_team_name(home_team)}:{_normalize_team_name(away_team)}"
 
     if cache_key in _tm_cache:
-        return _tm_cache[cache_key]
+        cached = _tm_cache[cache_key]
+        # Cache stores dict for match injuries
+        if isinstance(cached, dict):
+            return cached
+        return {"home": [], "away": []}
 
     home_injuries = await fetch_team_injuries(home_team)
     away_injuries = await fetch_team_injuries(away_team)

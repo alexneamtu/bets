@@ -500,9 +500,10 @@ async def analyze_match(
                 )
             else:
                 # Football: include draw option
+                draw_odds = match.odds.draw if match.odds.draw is not None else 0.0
                 draw_ev = calculate_ev_and_kelly(
                     prediction_data["probabilities"]["draw"],
-                    match.odds.draw,
+                    draw_odds,
                     bankroll=settings.default_bankroll,
                     fractional_kelly=settings.kelly_fraction,
                 )

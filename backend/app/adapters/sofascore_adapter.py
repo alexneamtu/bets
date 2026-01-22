@@ -34,8 +34,8 @@ MIN_REQUEST_INTERVAL = 1.0  # seconds between requests
 async def _rate_limited_request(
     client: httpx.AsyncClient,
     url: str,
-    params: Optional[dict] = None,
-) -> Optional[dict]:
+    params: Optional[dict[str, Any]] = None,
+) -> Optional[dict[str, Any]]:
     """Make a rate-limited request to SofaScore API."""
     global _last_request_time
 
@@ -51,7 +51,8 @@ async def _rate_limited_request(
             _last_request_time = datetime.now(timezone.utc)
 
             if response.status_code == 200:
-                return response.json()
+                data: dict[str, Any] = response.json()
+                return data
             elif response.status_code == 429:
                 logger.warning("SofaScore rate limit hit, waiting 5 seconds")
                 await asyncio.sleep(5)
@@ -76,7 +77,7 @@ def _normalize_team_name(name: str) -> str:
     return normalized.lower().strip()
 
 
-def _extract_league_name(event: dict) -> str:
+def _extract_league_name(event: dict[str, Any]) -> str:
     """Extract league name from SofaScore event."""
     tournament = event.get("tournament", {})
     category = tournament.get("category", {})
@@ -86,10 +87,10 @@ def _extract_league_name(event: dict) -> str:
 
     if country and tournament_name:
         return f"{country} - {tournament_name}"
-    return tournament_name
+    return str(tournament_name)
 
 
-def _parse_kickoff(event: dict) -> str:
+def _parse_kickoff(event: dict[str, Any]) -> str:
     """Parse kickoff time from SofaScore event."""
     start_timestamp = event.get("startTimestamp")
     if start_timestamp:
@@ -101,7 +102,7 @@ def _parse_kickoff(event: dict) -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _get_match_status(event: dict) -> str:
+def _get_match_status(event: dict[str, Any]) -> str:
     """Get match status from SofaScore event."""
     status = event.get("status", {})
     status_type = status.get("type", "").lower()
@@ -285,19 +286,24 @@ async def fetch_all_matches(
     football_task = fetch_football_matches(target_date, days_ahead)
     tennis_task = fetch_tennis_matches(target_date, days_ahead)
 
-    football_matches, tennis_matches = await asyncio.gather(
+    results = await asyncio.gather(
         football_task,
         tennis_task,
         return_exceptions=True,
     )
 
-    # Handle exceptions
-    if isinstance(football_matches, Exception):
-        logger.error(f"Failed to fetch football matches: {football_matches}")
-        football_matches = []
-    if isinstance(tennis_matches, Exception):
-        logger.error(f"Failed to fetch tennis matches: {tennis_matches}")
-        tennis_matches = []
+    # Handle exceptions with explicit type annotations
+    football_matches: list[dict[str, Any]] = (
+        [] if isinstance(results[0], BaseException) else results[0]
+    )
+    tennis_matches: list[dict[str, Any]] = (
+        [] if isinstance(results[1], BaseException) else results[1]
+    )
+
+    if isinstance(results[0], BaseException):
+        logger.error(f"Failed to fetch football matches: {results[0]}")
+    if isinstance(results[1], BaseException):
+        logger.error(f"Failed to fetch tennis matches: {results[1]}")
 
     return {
         "football": football_matches,

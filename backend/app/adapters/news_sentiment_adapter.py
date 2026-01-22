@@ -14,6 +14,7 @@ import logging
 import random
 import re
 from datetime import datetime, timezone
+from typing import Any
 from urllib.parse import urlparse
 
 import anthropic
@@ -563,17 +564,21 @@ async def _fetch_reddit_news(
         posts_task = reddit_adapter.fetch_match_posts(home_team, away_team, sport)
         predictions_task = reddit_adapter.fetch_predictions_posts(home_team, away_team, sport)
 
-        posts, prediction_posts = await asyncio.gather(
+        results = await asyncio.gather(
             posts_task, predictions_task, return_exceptions=True
         )
 
-        # Handle exceptions
-        if isinstance(posts, Exception):
-            logger.warning(f"Reddit posts fetch failed: {posts}")
-            posts = []
-        if isinstance(prediction_posts, Exception):
-            logger.warning(f"Reddit predictions fetch failed: {prediction_posts}")
-            prediction_posts = []
+        # Handle exceptions with explicit type annotations
+        posts: list[dict[str, Any]] = (
+            [] if isinstance(results[0], BaseException) else results[0]
+        )
+        prediction_posts: list[dict[str, Any]] = (
+            [] if isinstance(results[1], BaseException) else results[1]
+        )
+        if isinstance(results[0], BaseException):
+            logger.warning(f"Reddit posts fetch failed: {results[0]}")
+        if isinstance(results[1], BaseException):
+            logger.warning(f"Reddit predictions fetch failed: {results[1]}")
 
         # Extract news items from posts
         news_items = []
@@ -719,62 +724,53 @@ async def fetch_match_research(
     all_key_factors: list[str] = []
 
     # Fetch from all sources in parallel
-    async def empty_news_result() -> tuple[list[NewsItem], list[str]]:
-        return [], []
+    # Use separate task groups for different return types to satisfy mypy
+    google_news_task = (
+        _search_news(home_team, away_team)
+        if settings.google_search_enabled and settings.google_search_api_key
+        else None
+    )
+    google_tips_task = (
+        _search_tips(home_team, away_team)
+        if settings.google_search_enabled and settings.google_search_api_key
+        else None
+    )
+    reddit_task = _fetch_reddit_news(home_team, away_team, sport)
+    espn_task = _fetch_espn_news(home_team, away_team, sport)
+    tm_task = _fetch_transfermarkt_injuries(home_team, away_team) if sport == "football" else None
 
-    async def empty_tips_result() -> list[TipsterPrediction]:
-        return []
-
-    async def empty_injuries_result() -> list[NewsItem]:
-        return []
-
-    tasks = []
-
-    # 1. Google Search (existing)
-    if settings.google_search_enabled and settings.google_search_api_key:
-        tasks.append(_search_news(home_team, away_team))
-        tasks.append(_search_tips(home_team, away_team))
-    else:
-        tasks.append(empty_news_result())
-        tasks.append(empty_tips_result())
-
-    # 2. Reddit
-    tasks.append(_fetch_reddit_news(home_team, away_team, sport))
-
-    # 3. ESPN
-    tasks.append(_fetch_espn_news(home_team, away_team, sport))
-
-    # 4. Transfermarkt (only for football)
-    if sport == "football":
-        tasks.append(_fetch_transfermarkt_injuries(home_team, away_team))
-    else:
-        tasks.append(empty_injuries_result())
-
-    # Execute all fetches in parallel
-    results = await asyncio.gather(*tasks, return_exceptions=True)
+    # Execute all fetches in parallel using a list of Any-typed coroutines
+    tasks: list[Any] = [
+        google_news_task or asyncio.sleep(0),  # Placeholder if disabled
+        google_tips_task or asyncio.sleep(0),
+        reddit_task,
+        espn_task,
+        tm_task or asyncio.sleep(0),
+    ]
+    results: list[Any] = await asyncio.gather(*tasks, return_exceptions=True)
 
     # Process Google Search results
-    if not isinstance(results[0], Exception):
+    if google_news_task and not isinstance(results[0], BaseException):
         google_news, google_factors = results[0]
         all_news_items.extend(google_news)
         all_key_factors.extend(google_factors)
-    if not isinstance(results[1], Exception):
+    if google_tips_task and not isinstance(results[1], BaseException):
         google_tips = results[1]
         all_predictions.extend(google_tips)
 
     # Process Reddit results
-    if not isinstance(results[2], Exception):
+    if not isinstance(results[2], BaseException):
         reddit_news, reddit_predictions = results[2]
         all_news_items.extend(reddit_news)
         all_predictions.extend(reddit_predictions)
 
     # Process ESPN results
-    if not isinstance(results[3], Exception):
+    if not isinstance(results[3], BaseException):
         espn_news = results[3]
         all_news_items.extend(espn_news)
 
     # Process Transfermarkt results
-    if not isinstance(results[4], Exception):
+    if tm_task and not isinstance(results[4], BaseException):
         tm_news = results[4]
         all_news_items.extend(tm_news)
 
