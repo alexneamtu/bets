@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import ValueBadge from "./ValueBadge";
 import { analyzeMatch } from "../services/api";
 import { analysisQueue } from "../utils/fetchQueue";
@@ -93,7 +93,6 @@ function saveAnalysisToCache(matchId: number, data: AnalysisResult): void {
 }
 
 function MatchCard({ match }: MatchCardProps) {
-  const navigate = useNavigate();
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -229,45 +228,32 @@ function MatchCard({ match }: MatchCardProps) {
     return labels[advice] || advice;
   };
 
-  const handleCardClick = () => {
-    navigate(`/match/${match.id}`);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      handleCardClick();
-    }
-  };
-
   return (
-    <div
-      className="card mb-3 shadow-sm"
-      style={{ cursor: "pointer" }}
-      onClick={handleCardClick}
-      onKeyDown={handleKeyDown}
-      tabIndex={0}
-      role="button"
-      aria-label={`View details for ${match.home_team} vs ${match.away_team}`}
-    >
+    <div className="card mb-3 shadow-sm">
       <div className="card-body">
         <article aria-label={`Match: ${match.home_team} vs ${match.away_team}`}>
           <header className="row align-items-center">
             <div className="col-md-5">
-              <div className="d-flex align-items-center gap-2">
-                <h5 className={`card-title mb-0 ${isCanceledOrPostponed ? "text-decoration-line-through text-muted" : ""}`}>
-                  {match.home_team}
-                </h5>
-                {/* Show score for completed matches */}
-                {analysis?.result && !isCanceledOrPostponed && (
-                  <span className="badge bg-dark fs-6">
-                    {analysis.result.home_score} - {analysis.result.away_score}
-                  </span>
-                )}
-                <h5 className={`card-title mb-0 ${isCanceledOrPostponed ? "text-decoration-line-through text-muted" : ""}`}>
-                  {match.away_team}
-                </h5>
-              </div>
+              <Link
+                to={`/match/${match.id}`}
+                className="text-decoration-none"
+                aria-label={`View details for ${match.home_team} vs ${match.away_team}`}
+              >
+                <div className="d-flex align-items-center gap-2">
+                  <h5 className={`card-title mb-0 text-dark ${isCanceledOrPostponed ? "text-decoration-line-through text-muted" : ""}`}>
+                    {match.home_team}
+                  </h5>
+                  {/* Show score for completed matches */}
+                  {analysis?.result && !isCanceledOrPostponed && (
+                    <span className="badge bg-dark fs-6">
+                      {analysis.result.home_score} - {analysis.result.away_score}
+                    </span>
+                  )}
+                  <h5 className={`card-title mb-0 text-dark ${isCanceledOrPostponed ? "text-decoration-line-through text-muted" : ""}`}>
+                    {match.away_team}
+                  </h5>
+                </div>
+              </Link>
               <small className="text-muted">
                 <time dateTime={match.kickoff}>
                   {formatDateDisplay(match.kickoff)}
@@ -321,11 +307,18 @@ function MatchCard({ match }: MatchCardProps) {
                 </div>
               )}
               <div className="btn-group">
+                <Link
+                  to={`/match/${match.id}`}
+                  className="btn btn-sm btn-outline-secondary"
+                  aria-label={`View full details for ${match.home_team} vs ${match.away_team}`}
+                >
+                  View
+                </Link>
                 <button
                   className={`btn btn-sm ${analysis ? "btn-outline-primary" : "btn-primary"}`}
                   onClick={handleAnalyze}
                   disabled={loading}
-                  aria-label={`Analyze match between ${match.home_team} and ${match.away_team}`}
+                  aria-label={`${showAnalysis ? "Hide" : "Show"} quick analysis for ${match.home_team} vs ${match.away_team}`}
                 >
                   {loading ? (
                     <>
@@ -337,7 +330,7 @@ function MatchCard({ match }: MatchCardProps) {
                       Analyzing...
                     </>
                   ) : analysis ? (
-                    showAnalysis ? "Hide" : "Details"
+                    showAnalysis ? "Hide" : "Show"
                   ) : (
                     "Analyze"
                   )}
