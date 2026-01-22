@@ -1189,7 +1189,7 @@ async def get_track_record(
 TEST_PREFIX = "[TEST]"
 
 
-def _get_test_matches() -> list[dict]:
+def _get_test_matches() -> list[Dict[str, Any]]:
     """Generate test matches with different statuses."""
     now = datetime.now(timezone.utc).replace(tzinfo=None)
 
@@ -1376,7 +1376,7 @@ async def remove_test_data(
     async with get_session() as session:
         stmt = delete(ScrapedMatchCache).where(ScrapedMatchCache.home_team.startswith(TEST_PREFIX))
         result = await session.execute(stmt)
-        deleted = result.rowcount or 0
+        deleted: int = getattr(result, "rowcount", 0) or 0
         await session.commit()
 
     return {
