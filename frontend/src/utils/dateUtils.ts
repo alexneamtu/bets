@@ -1,16 +1,25 @@
 /**
- * Parse kickoff string handling timezone properly
+ * Parse kickoff string handling timezone properly.
+ *
+ * Kickoff times from the backend are in UTC with Z suffix.
+ * This function parses them correctly and returns a Date object
+ * that represents the correct moment in time.
  */
 export function parseKickoff(kickoff: string): Date {
   if (!kickoff) {
     return new Date();
   }
+
+  // Parse the date string directly - JS handles Z suffix correctly as UTC
+  // For naive strings without timezone, assume UTC and add Z suffix
   let kickoffStr = kickoff;
-  // Remove Z suffix if present (treat as local time)
-  if (kickoffStr.endsWith("Z")) {
-    kickoffStr = kickoffStr.slice(0, -1);
+  if (!kickoffStr.endsWith("Z") && !kickoffStr.includes("+") && kickoffStr.split("-").length <= 3) {
+    // Naive datetime string - assume UTC
+    kickoffStr = kickoffStr + "Z";
   }
+
   const date = new Date(kickoffStr);
+
   // Return current date if parsing failed
   if (isNaN(date.getTime())) {
     console.warn(`Invalid kickoff date: ${kickoff}`);
