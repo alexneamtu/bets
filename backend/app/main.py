@@ -368,34 +368,6 @@ async def get_all_matches(
     - sport: Filter by sport type (football, tennis, or all/none for both)
     - status: Filter by status (upcoming, live, completed, or all)
     """
-    from datetime import datetime, timezone
-
-    # Match duration estimate (3 hours covers football 90min + halftime + extra time + tennis matches)
-    match_duration_hours = 3
-
-    def parse_kickoff(kickoff_str: str) -> datetime | None:
-        """Parse kickoff string to datetime, ensuring timezone-aware result."""
-        try:
-            # Handle ISO format with Z suffix (convert to +00:00 for fromisoformat)
-            if kickoff_str.endswith("Z"):
-                kickoff_str = kickoff_str[:-1] + "+00:00"
-            dt = datetime.fromisoformat(kickoff_str)
-            # If naive datetime, assume UTC
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
-            return dt
-        except (ValueError, TypeError):
-            return None
-
-    def get_match_status(kickoff: datetime, now: datetime) -> str:
-        """Determine match status based on kickoff time."""
-        if kickoff > now:
-            return "upcoming"
-        hours_since_kickoff = (now - kickoff).total_seconds() / 3600
-        if hours_since_kickoff < match_duration_hours:
-            return "live"
-        return "completed"
-
     try:
         matches = await get_matches()
 
@@ -404,32 +376,9 @@ async def get_all_matches(
             matches = [m for m in matches if m.sport == sport]
 
         # Filter by status if specified
+        # Status values are normalized to: upcoming, live, completed, canceled, postponed
         if status and status != "all":
-            now = datetime.now(timezone.utc)  # Use UTC since kickoffs are now timezone-aware
-            if status == "upcoming":
-                matches = [
-                    m
-                    for m in matches
-                    if m.kickoff
-                    and (ko := parse_kickoff(m.kickoff))
-                    and get_match_status(ko, now) == "upcoming"
-                ]
-            elif status == "live":
-                matches = [
-                    m
-                    for m in matches
-                    if m.kickoff
-                    and (ko := parse_kickoff(m.kickoff))
-                    and get_match_status(ko, now) == "live"
-                ]
-            elif status == "completed":
-                matches = [
-                    m
-                    for m in matches
-                    if m.kickoff
-                    and (ko := parse_kickoff(m.kickoff))
-                    and get_match_status(ko, now) == "completed"
-                ]
+            matches = [m for m in matches if m.status == status]
 
         logger.info(
             f"Retrieved {len(matches)} matches (sport: {sport or 'all'}, status: {status or 'all'})"

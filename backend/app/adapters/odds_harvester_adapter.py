@@ -62,6 +62,20 @@ def clear_scraping_service() -> None:
     logger.debug("ScrapingService cleared")
 
 
+def _normalize_status(status: str) -> str:
+    """Normalize SofaScore status to frontend-expected values."""
+    status_map = {
+        "scheduled": "upcoming",
+        "notstarted": "upcoming",
+        "finished": "completed",
+        "live": "live",
+        "canceled": "canceled",
+        "cancelled": "canceled",
+        "postponed": "postponed",
+    }
+    return status_map.get(status.lower(), "upcoming")
+
+
 def _convert_scraping_response_to_matches(
     matches_data: List[dict[str, Any]], sport: str = "football"
 ) -> List[Match]:
@@ -95,6 +109,7 @@ def _convert_scraping_response_to_matches(
                     kickoff=match_dict.get("kickoff") or datetime.now(timezone.utc).isoformat(),
                     league=match_dict.get("tournament", "Tennis"),
                     sport="tennis",
+                    status=_normalize_status(match_dict.get("status", "scheduled")),
                 )
             else:
                 # Football matches
@@ -112,6 +127,7 @@ def _convert_scraping_response_to_matches(
                     kickoff=match_dict.get("kickoff") or datetime.now(timezone.utc).isoformat(),
                     league=match_dict.get("league", "Unknown"),
                     sport="football",
+                    status=_normalize_status(match_dict.get("status", "scheduled")),
                 )
             result.append(match)
         except (KeyError, ValueError) as e:

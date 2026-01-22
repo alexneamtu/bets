@@ -62,6 +62,10 @@ class Match(BaseModel):
     kickoff: str
     league: Optional[str] = "Liga 1"
     sport: str = Field(default="football", description="Sport type: football, tennis, etc.")
+    status: str = Field(
+        default="upcoming",
+        description="Match status: upcoming, live, completed, canceled, postponed",
+    )
 
 
 class Probabilities(BaseModel):
