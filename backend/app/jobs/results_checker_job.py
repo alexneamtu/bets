@@ -707,6 +707,10 @@ async def _update_daily_picks_results(
                 selections=alt_selections,
             )
 
+            # For system bets: mark as "partial" if some legs won but PNL is negative
+            if alt_ticket_type == "system" and alt_result == "won" and alt_pnl < 0:
+                alt_result = "partial"
+
             # Update if either ticket has a final result
             if best_bet_result != "pending" or alt_result != "pending":
                 await update_daily_pick_results(

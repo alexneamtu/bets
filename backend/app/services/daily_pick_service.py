@@ -183,8 +183,10 @@ def calculate_ticket_result(
         return "pending", legs_won
 
     # For 2/5 system bet: win if at least 2 selections hit
+    # "partial" is used when some legs win but result may still be unprofitable
     if ticket_type == "system" and total_legs == 5:
         if legs_won >= 2:
+            # Will be marked as "partial" or "won" based on PNL in results_checker_job
             return "won", legs_won
         else:
             return "lost", legs_won

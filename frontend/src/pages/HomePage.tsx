@@ -234,13 +234,15 @@ function HomePage() {
                                   ? "bg-success"
                                   : pick.best_bet.result === "lost"
                                   ? "bg-danger"
+                                  : pick.best_bet.result === "partial"
+                                  ? "bg-info"
                                   : "bg-warning text-dark"
                               }`}
                             >
                               {pick.best_bet.result}
                             </span>
                             {pick.best_bet.pnl != null && (
-                              <small className="ms-2">
+                              <small className={`ms-2 ${pick.best_bet.pnl >= 0 ? "text-success" : "text-danger"}`}>
                                 {pick.best_bet.pnl >= 0 ? "+" : ""}
                                 {pick.best_bet.pnl.toFixed(2)}
                               </small>
@@ -253,13 +255,15 @@ function HomePage() {
                                   ? "bg-success"
                                   : pick.alternative.result === "lost"
                                   ? "bg-danger"
+                                  : pick.alternative.result === "partial"
+                                  ? "bg-info"
                                   : "bg-warning text-dark"
                               }`}
                             >
                               {pick.alternative.result}
                             </span>
                             {pick.alternative.pnl != null && (
-                              <small className="ms-2">
+                              <small className={`ms-2 ${pick.alternative.pnl >= 0 ? "text-success" : "text-danger"}`}>
                                 {pick.alternative.pnl >= 0 ? "+" : ""}
                                 {pick.alternative.pnl.toFixed(2)}
                               </small>

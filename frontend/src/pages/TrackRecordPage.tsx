@@ -241,6 +241,8 @@ function TrackRecordPage() {
                                       ? "bg-success"
                                       : pick.best_bet.result === "lost"
                                       ? "bg-danger"
+                                      : pick.best_bet.result === "partial"
+                                      ? "bg-info"
                                       : "bg-warning text-dark"
                                   }`}
                                 >
@@ -255,6 +257,8 @@ function TrackRecordPage() {
                                       ? "bg-success"
                                       : pick.alternative.result === "lost"
                                       ? "bg-danger"
+                                      : pick.alternative.result === "partial"
+                                      ? "bg-info"
                                       : "bg-warning text-dark"
                                   }`}
                                 >

@@ -181,7 +181,7 @@ export interface DailyPickSelection {
   match_id?: number;
   kickoff?: string;
   sport?: string;
-  result?: "won" | "lost" | "pending";
+  result?: "won" | "lost" | "pending" | "partial";
   home_score?: number;
   away_score?: number;
   key_factors?: string[];
@@ -195,7 +195,7 @@ export interface DailyPickTicket {
   stake: number;
   potential_win: number;
   confidence?: number;
-  result: "pending" | "won" | "lost";
+  result: "pending" | "won" | "lost" | "partial";
   pnl?: number;
   placed?: boolean;
 }
