@@ -1,9 +1,14 @@
 """News and sentiment research adapter.
 
 Provides match research data including news and tipster predictions.
-Uses Google Custom Search API for real data, enhanced with Claude LLM processing.
+Aggregates data from multiple sources:
+- Google Custom Search API (with LLM processing)
+- Reddit (r/soccer, r/soccerbetting, r/tennis)
+- ESPN (sports news)
+- Transfermarkt (injury data)
 """
 
+import asyncio
 import json
 import logging
 import random
@@ -16,6 +21,7 @@ import httpx
 from cachetools import TTLCache
 from openai import OpenAI
 
+from app.adapters import espn_adapter, reddit_adapter, transfermarkt_adapter
 from app.config import settings
 from app.models.match import MatchResearch, NewsItem, TipsterPrediction
 
@@ -546,23 +552,145 @@ def _generate_key_factors(home_team: str, away_team: str, news: list[NewsItem]) 
     return factors[:4]
 
 
+async def _fetch_reddit_news(
+    home_team: str,
+    away_team: str,
+    sport: str = "football",
+) -> tuple[list[NewsItem], list[TipsterPrediction]]:
+    """Fetch news and predictions from Reddit."""
+    try:
+        # Fetch match posts and prediction posts in parallel
+        posts_task = reddit_adapter.fetch_match_posts(home_team, away_team, sport)
+        predictions_task = reddit_adapter.fetch_predictions_posts(home_team, away_team, sport)
+
+        posts, prediction_posts = await asyncio.gather(
+            posts_task, predictions_task, return_exceptions=True
+        )
+
+        # Handle exceptions
+        if isinstance(posts, Exception):
+            logger.warning(f"Reddit posts fetch failed: {posts}")
+            posts = []
+        if isinstance(prediction_posts, Exception):
+            logger.warning(f"Reddit predictions fetch failed: {prediction_posts}")
+            prediction_posts = []
+
+        # Extract news items from posts
+        news_items = []
+        raw_news = reddit_adapter.extract_news_from_posts(posts)
+        for item in raw_news:
+            news_items.append(
+                NewsItem(
+                    headline=item["headline"],
+                    source=item["source"],
+                    url=item["url"],
+                    sentiment=item["sentiment"],
+                    category=item["category"],
+                )
+            )
+
+        # Extract predictions
+        predictions = []
+        raw_predictions = reddit_adapter.extract_predictions_from_posts(prediction_posts)
+        for pred in raw_predictions:
+            predictions.append(
+                TipsterPrediction(
+                    source=pred["source"],
+                    prediction=pred["prediction"],
+                    confidence=pred["confidence"],
+                    reasoning=pred["reasoning"],
+                )
+            )
+
+        return news_items, predictions
+
+    except Exception as e:
+        logger.error(f"Reddit fetch failed: {e}")
+        return [], []
+
+
+async def _fetch_espn_news(
+    home_team: str,
+    away_team: str,
+    sport: str = "football",
+) -> list[NewsItem]:
+    """Fetch news from ESPN."""
+    try:
+        articles = await espn_adapter.search_match_news(home_team, away_team, sport)
+        news_items = []
+
+        raw_news = espn_adapter.extract_news_items(articles)
+        for item in raw_news:
+            news_items.append(
+                NewsItem(
+                    headline=item["headline"],
+                    source=item["source"],
+                    url=item["url"],
+                    sentiment=item["sentiment"],
+                    category=item["category"],
+                )
+            )
+
+        return news_items
+
+    except Exception as e:
+        logger.error(f"ESPN fetch failed: {e}")
+        return []
+
+
+async def _fetch_transfermarkt_injuries(
+    home_team: str,
+    away_team: str,
+) -> list[NewsItem]:
+    """Fetch injury news from Transfermarkt."""
+    try:
+        injuries = await transfermarkt_adapter.fetch_match_injuries(home_team, away_team)
+        news_items = []
+
+        # Convert injuries to news items
+        for team_key in ["home", "away"]:
+            team_injuries = injuries.get(team_key, [])
+            raw_news = transfermarkt_adapter.extract_injury_news(team_injuries)
+            for item in raw_news:
+                news_items.append(
+                    NewsItem(
+                        headline=item["headline"],
+                        source=item["source"],
+                        url=item.get("url", ""),
+                        sentiment=item["sentiment"],
+                        category=item["category"],
+                    )
+                )
+
+        return news_items
+
+    except Exception as e:
+        logger.error(f"Transfermarkt fetch failed: {e}")
+        return []
+
+
 async def fetch_match_research(
     match_id: int,
     home_team: str,
     away_team: str,
     force_refresh: bool = False,
+    sport: str = "football",
 ) -> MatchResearch:
     """
-    Fetch research data for a match.
+    Fetch research data for a match from multiple sources.
 
-    Uses Google Custom Search + Claude LLM for intelligent data extraction.
-    Falls back to mock data if APIs are disabled or fail.
+    Aggregates data from:
+    - Google Custom Search + LLM processing
+    - Reddit (r/soccer, r/soccerbetting, r/tennis)
+    - ESPN sports news
+    - Transfermarkt (injury data)
 
     Args:
         match_id: Match identifier
         home_team: Home team name
         away_team: Away team name
         force_refresh: If True, bypass cache
+        sport: "football" or "tennis"
 
     Returns:
         MatchResearch with news and tipster predictions
@@ -583,27 +711,108 @@ async def fetch_match_research(
             cached=True,
         )
 
-    logger.info(f"Fetching research for {home_team} vs {away_team}")
+    logger.info(f"Fetching research for {home_team} vs {away_team} from multiple sources")
 
-    # Use real search if enabled
+    # Collect all news and predictions
+    all_news_items: list[NewsItem] = []
+    all_predictions: list[TipsterPrediction] = []
+    all_key_factors: list[str] = []
+
+    # Fetch from all sources in parallel
+    async def empty_news_result() -> tuple[list[NewsItem], list[str]]:
+        return [], []
+
+    async def empty_tips_result() -> list[TipsterPrediction]:
+        return []
+
+    async def empty_injuries_result() -> list[NewsItem]:
+        return []
+
+    tasks = []
+
+    # 1. Google Search (existing)
     if settings.google_search_enabled and settings.google_search_api_key:
-        news_items, llm_key_factors = await _search_news(home_team, away_team)
-        tipster_predictions = await _search_tips(home_team, away_team)
-
-        # Use LLM-extracted key factors if available, otherwise generate from news
-        if llm_key_factors:
-            key_factors = llm_key_factors
-        else:
-            key_factors = _generate_key_factors(home_team, away_team, news_items)
-
-        # Fall back to mock if both searches returned empty
-        if not news_items and not tipster_predictions:
-            logger.info("No search results, using mock data")
-            news_items = _generate_mock_news(home_team, away_team)
-            tipster_predictions = _generate_mock_tips(home_team, away_team)
-            key_factors = _generate_key_factors(home_team, away_team, news_items)
+        tasks.append(_search_news(home_team, away_team))
+        tasks.append(_search_tips(home_team, away_team))
     else:
-        # Use mock data when search is disabled
+        tasks.append(empty_news_result())
+        tasks.append(empty_tips_result())
+
+    # 2. Reddit
+    tasks.append(_fetch_reddit_news(home_team, away_team, sport))
+
+    # 3. ESPN
+    tasks.append(_fetch_espn_news(home_team, away_team, sport))
+
+    # 4. Transfermarkt (only for football)
+    if sport == "football":
+        tasks.append(_fetch_transfermarkt_injuries(home_team, away_team))
+    else:
+        tasks.append(empty_injuries_result())
+
+    # Execute all fetches in parallel
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    # Process Google Search results
+    if not isinstance(results[0], Exception):
+        google_news, google_factors = results[0]
+        all_news_items.extend(google_news)
+        all_key_factors.extend(google_factors)
+    if not isinstance(results[1], Exception):
+        google_tips = results[1]
+        all_predictions.extend(google_tips)
+
+    # Process Reddit results
+    if not isinstance(results[2], Exception):
+        reddit_news, reddit_predictions = results[2]
+        all_news_items.extend(reddit_news)
+        all_predictions.extend(reddit_predictions)
+
+    # Process ESPN results
+    if not isinstance(results[3], Exception):
+        espn_news = results[3]
+        all_news_items.extend(espn_news)
+
+    # Process Transfermarkt results
+    if not isinstance(results[4], Exception):
+        tm_news = results[4]
+        all_news_items.extend(tm_news)
+
+    # Deduplicate news by headline similarity
+    seen_headlines: set[str] = set()
+    unique_news: list[NewsItem] = []
+    for item in all_news_items:
+        # Simple dedup: normalize headline
+        normalized = item.headline.lower()[:50]
+        if normalized not in seen_headlines:
+            seen_headlines.add(normalized)
+            unique_news.append(item)
+
+    # Sort news by category priority (injuries first)
+    category_priority = {"injury": 0, "suspension": 1, "lineup": 2, "form": 3, "general": 4}
+    unique_news.sort(key=lambda x: category_priority.get(x.category, 5))
+
+    # Limit to top 10 news items
+    news_items = unique_news[:10]
+
+    # Deduplicate predictions by source
+    seen_sources: set[str] = set()
+    unique_predictions: list[TipsterPrediction] = []
+    for pred in all_predictions:
+        if pred.source not in seen_sources:
+            seen_sources.add(pred.source)
+            unique_predictions.append(pred)
+
+    tipster_predictions = unique_predictions[:8]
+
+    # Generate key factors if not from LLM
+    if not all_key_factors:
+        all_key_factors = _generate_key_factors(home_team, away_team, news_items)
+    key_factors = all_key_factors[:4]
+
+    # Fall back to mock if all sources returned empty
+    if not news_items and not tipster_predictions:
+        logger.info("No results from any source, using mock data")
         news_items = _generate_mock_news(home_team, away_team)
         tipster_predictions = _generate_mock_tips(home_team, away_team)
         key_factors = _generate_key_factors(home_team, away_team, news_items)
@@ -623,6 +832,9 @@ async def fetch_match_research(
     )
 
     _research_cache[cache_key] = research
+    logger.info(
+        f"Research aggregated: {len(news_items)} news, {len(tipster_predictions)} predictions"
+    )
     return research
 
 

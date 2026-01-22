@@ -1,16 +1,28 @@
-"""Daily job to scrape matches, find value bets, and send Telegram notification."""
+"""Daily job to scrape matches, find value bets, and send Telegram notification.
+
+Data Flow:
+1. Fetch matches from SofaScore (correct team names, leagues, kickoff times)
+2. Scrape odds from Superbet (betting odds only)
+3. Merge matches with odds using fuzzy team name matching
+4. Find value bets using Dixon-Coles model
+5. Enhance with LLM news research
+6. Generate and save daily picks
+7. Send Telegram notification
+"""
 
 import logging
 from datetime import date
 from typing import Any
 
 from app.adapters.news_sentiment_adapter import fetch_match_research
+from app.adapters.sofascore_adapter import fetch_all_matches as fetch_sofascore_matches
 from app.config import settings
 from app.db.session import get_session
 from app.repositories.daily_pick_repository import save_daily_pick
 from app.scrapers.superbet_scraper import SuperbetScraper
 from app.services.daily_pick_service import generate_daily_picks
 from app.services.job_status_service import update_job_progress
+from app.services.match_merger_service import merge_football_matches, merge_tennis_matches
 from app.services.matches_cache import (
     save_matches_to_cache,
     save_tennis_to_cache,
@@ -41,30 +53,49 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
     try:
         scraper = SuperbetScraper()
 
-        # 1. Scrape all football matches (0-30%)
-        update_progress(5, "Scraping football matches...")
-        matches = await scraper.scrape_all_football()
-        logger.info(f"Scraped {len(matches)} football matches")
-        update_progress(30, f"Scraped {len(matches)} football matches")
+        # 1. Fetch matches from SofaScore (correct metadata) (0-20%)
+        update_progress(5, "Fetching matches from SofaScore...")
+        sofascore_data = await fetch_sofascore_matches(days_ahead=3)
+        sofascore_football = sofascore_data.get("football", [])
+        sofascore_tennis = sofascore_data.get("tennis", [])
+        logger.info(
+            f"Fetched {len(sofascore_football)} football, "
+            f"{len(sofascore_tennis)} tennis matches from SofaScore"
+        )
+        update_progress(20, f"Fetched {len(sofascore_football)} football matches from SofaScore")
 
-        # 1.1 Scrape tennis matches (30-60%)
-        update_progress(35, "Scraping tennis matches...")
-        tennis_matches = await scraper.scrape_all_tennis()
-        logger.info(f"Scraped {len(tennis_matches)} tennis matches")
-        update_progress(60, f"Scraped {len(tennis_matches)} tennis matches")
+        # 2. Scrape odds from Superbet (20-45%)
+        update_progress(25, "Scraping football odds from Superbet...")
+        superbet_football = await scraper.scrape_all_football()
+        logger.info(f"Scraped {len(superbet_football)} football odds from Superbet")
+        update_progress(35, f"Scraped {len(superbet_football)} football odds")
+
+        update_progress(40, "Scraping tennis odds from Superbet...")
+        superbet_tennis = await scraper.scrape_all_tennis()
+        logger.info(f"Scraped {len(superbet_tennis)} tennis odds from Superbet")
+        update_progress(50, f"Scraped {len(superbet_tennis)} tennis odds")
+
+        # 3. Merge SofaScore matches with Superbet odds (45-60%)
+        update_progress(52, "Merging matches with odds...")
+        matches = merge_football_matches(sofascore_football, superbet_football)
+        tennis_matches = merge_tennis_matches(sofascore_tennis, superbet_tennis)
+        logger.info(
+            f"Merged: {len(matches)} football, {len(tennis_matches)} tennis matches"
+        )
+        update_progress(60, f"Merged {len(matches)} football, {len(tennis_matches)} tennis")
 
         if not matches and not tennis_matches:
-            logger.warning("No matches scraped, skipping")
+            logger.warning("No matches after merging, skipping")
             return {"football_matches": 0, "tennis_matches": 0, "value_bets": 0}
 
-        # 1.5 Save to cache for API access
+        # 4. Save to cache for API access
         update_progress(62, "Saving to cache...")
         if matches:
             save_matches_to_cache(matches)
         if tennis_matches:
             save_tennis_to_cache(tennis_matches)
 
-        # 1.6 Sync to database for persistence across deployments
+        # 5. Sync to database for persistence across deployments
         update_progress(65, "Syncing to database...")
         try:
             async with get_session() as session:
@@ -73,22 +104,22 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
         except Exception as e:
             logger.warning(f"Failed to sync to database (non-fatal): {e}")
 
-        # 1.7 Update team ratings from accumulated historical data
+        # 6. Update team ratings from accumulated historical data
         update_progress(70, "Updating team ratings...")
         teams_updated = update_team_ratings_from_history()
         logger.info(f"Updated ratings for {teams_updated} teams from historical data")
 
-        # 2. Find football value bets (70-80%)
+        # 7. Find football value bets (70-80%)
         update_progress(75, "Finding football value bets...")
         value_bets = find_value_bets(matches) if matches else []
         logger.info(f"Found {len(value_bets)} football value bets")
 
-        # 2.1 Find tennis value bets
+        # 8. Find tennis value bets
         update_progress(80, "Finding tennis value bets...")
         tennis_value_bets = find_tennis_value_bets(tennis_matches) if tennis_matches else []
         logger.info(f"Found {len(tennis_value_bets)} tennis value bets")
 
-        # 3. Enhance top bets with LLM news (80-95%)
+        # 9. Enhance top bets with LLM news (80-95%)
         update_progress(85, "Fetching match research...")
         for idx, bet in enumerate(value_bets):
             try:
@@ -118,7 +149,7 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
                     research_progress, f"Fetching research ({idx + 1}/{len(value_bets)})"
                 )
 
-        # 4. Generate and save daily picks
+        # 10. Generate and save daily picks
         update_progress(92, "Generating daily picks...")
         all_value_bets = []
         # Convert value bets to dict format for daily pick generation
@@ -176,7 +207,7 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
         else:
             logger.warning("No selections to save - best_bet and alternative both empty")
 
-        # 5. Send Telegram notification with daily picks (95-100%)
+        # 11. Send Telegram notification with daily picks (95-100%)
         update_progress(95, "Sending Telegram notification...")
         telegram = get_telegram_service()
         await telegram.send_daily_picks(
