@@ -77,6 +77,63 @@ def _normalize_status(status: str) -> str:
     return status_map.get(status.lower(), "upcoming")
 
 
+# Estimated maximum match duration by sport (in hours)
+MATCH_DURATION_HOURS = {
+    "football": 3,  # ~2 hours + buffer
+    "tennis": 5,  # Grand Slam matches can go 5+ hours
+}
+
+
+def _compute_status_from_kickoff(
+    kickoff_str: str | None,
+    explicit_status: str | None,
+    sport: str = "football",
+) -> str:
+    """
+    Compute match status from kickoff time, respecting explicit statuses.
+
+    Explicit statuses like 'canceled', 'postponed', 'live' take precedence.
+    Otherwise, status is computed from kickoff time:
+    - Future kickoff -> 'upcoming'
+    - Within match duration -> 'live'
+    - Past match duration -> 'completed'
+    """
+    # Explicit statuses that can't be computed from time
+    if explicit_status:
+        normalized = _normalize_status(explicit_status)
+        if normalized in ("canceled", "postponed", "live", "completed"):
+            return normalized
+
+    # Compute from kickoff time
+    if not kickoff_str:
+        return "upcoming"
+
+    try:
+        # Parse kickoff time
+        if kickoff_str.endswith("Z"):
+            kickoff_str = kickoff_str.replace("Z", "+00:00")
+        kickoff = datetime.fromisoformat(kickoff_str)
+
+        # Make timezone-aware if naive
+        if kickoff.tzinfo is None:
+            kickoff = kickoff.replace(tzinfo=timezone.utc)
+
+        now = datetime.now(timezone.utc)
+        time_diff = now - kickoff
+        hours_since_kickoff = time_diff.total_seconds() / 3600
+
+        if hours_since_kickoff < 0:
+            return "upcoming"
+
+        max_duration = MATCH_DURATION_HOURS.get(sport, 3)
+        if hours_since_kickoff < max_duration:
+            return "live"
+
+        return "completed"
+    except (ValueError, TypeError):
+        return "upcoming"
+
+
 def _convert_scraping_response_to_matches(
     matches_data: List[dict[str, Any]], sport: str = "football"
 ) -> List[Match]:
@@ -94,6 +151,10 @@ def _convert_scraping_response_to_matches(
     result: List[Match] = []
     for idx, match_dict in enumerate(matches_data):
         try:
+            # Get kickoff for status computation
+            kickoff_str = match_dict.get("kickoff") or datetime.now(timezone.utc).isoformat()
+            explicit_status = match_dict.get("status")
+
             if sport == "tennis":
                 # Tennis matches have player1/player2 and no draw
                 match = Match(
@@ -107,10 +168,10 @@ def _convert_scraping_response_to_matches(
                             "2": match_dict["player2_odds"],
                         }
                     ),
-                    kickoff=match_dict.get("kickoff") or datetime.now(timezone.utc).isoformat(),
+                    kickoff=kickoff_str,
                     league=match_dict.get("tournament", "Tennis"),
                     sport="tennis",
-                    status=_normalize_status(match_dict.get("status", "scheduled")),
+                    status=_compute_status_from_kickoff(kickoff_str, explicit_status, "tennis"),
                 )
             else:
                 # Football matches
@@ -125,10 +186,10 @@ def _convert_scraping_response_to_matches(
                             "2": match_dict["away_win_odds"],
                         }
                     ),
-                    kickoff=match_dict.get("kickoff") or datetime.now(timezone.utc).isoformat(),
+                    kickoff=kickoff_str,
                     league=match_dict.get("league", "Unknown"),
                     sport="football",
-                    status=_normalize_status(match_dict.get("status", "scheduled")),
+                    status=_compute_status_from_kickoff(kickoff_str, explicit_status, "football"),
                 )
             result.append(match)
         except (KeyError, ValueError) as e:
