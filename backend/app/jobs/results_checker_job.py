@@ -729,6 +729,64 @@ async def _update_daily_picks_results(
             continue
 
 
+async def _check_daily_picks_directly(session: Any) -> list[dict[str, Any]]:
+    """Check daily picks directly by fetching results for their selections.
+
+    This is needed when recommendations table is empty but daily_picks has entries.
+    Returns list of results collected from checking daily pick selections.
+    """
+    results: list[dict[str, Any]] = []
+
+    # Get recent pending daily picks
+    recent_picks = await get_recent_daily_picks(session, limit=7)
+    pending_picks = [p for p in recent_picks if p.best_bet_result == "pending"]
+
+    if not pending_picks:
+        logger.info("No pending daily picks to check")
+        return results
+
+    logger.info(f"Found {len(pending_picks)} pending daily picks to check directly")
+
+    # Collect all unique matches from selections
+    matches_to_check: dict[tuple[str, str], date] = {}
+    for pick in pending_picks:
+        try:
+            best_bet_selections = json.loads(pick.best_bet_selections)
+            alt_selections = json.loads(pick.alt_selections)
+            all_selections = best_bet_selections + alt_selections
+
+            for sel in all_selections:
+                home = sel.get("home_team", "")
+                away = sel.get("away_team", "")
+                if home and away:
+                    matches_to_check[(home, away)] = pick.date
+        except json.JSONDecodeError:
+            continue
+
+    logger.info(f"Checking {len(matches_to_check)} unique matches from daily picks")
+
+    # Fetch results for each unique match
+    for (home_team, away_team), match_date in matches_to_check.items():
+        match_result = await fetch_match_result(home_team, away_team, match_date)
+
+        if match_result and match_result.get("status") == "FINISHED":
+            results.append({
+                "home_team": home_team,
+                "away_team": away_team,
+                "home_score": match_result.get("home_score"),
+                "away_score": match_result.get("away_score"),
+            })
+            logger.info(
+                f"Fetched result for {home_team} vs {away_team}: "
+                f"{match_result.get('home_score')}-{match_result.get('away_score')}"
+            )
+
+        # Rate limit
+        await asyncio.sleep(1)
+
+    return results
+
+
 async def run_results_checker_job() -> None:
     """Run the results checker job."""
     logger.info("Starting results checker job")
@@ -737,9 +795,30 @@ async def run_results_checker_job() -> None:
         async with get_session() as session:
             # Get pending recommendations
             pending_recs = await get_pending_results(session)
+            results: list[dict[str, Any]] = []
 
             if not pending_recs:
-                logger.info("No pending recommendations to check")
+                logger.info("No pending recommendations, checking daily picks directly")
+                # Still check daily picks even without recommendations
+                results = await _check_daily_picks_directly(session)
+
+                if results:
+                    # Update daily picks with collected results
+                    await _update_daily_picks_results(session, results)
+
+                    # Send Telegram notification
+                    telegram = get_telegram_service()
+                    yesterday = date.today() - timedelta(days=1)
+                    first_of_month = date.today().replace(day=1)
+                    summary = await get_profit_summary(session, first_of_month)
+                    monthly_profit = summary.get("total_profit_ron", 0.0)
+                    await telegram.send_results_summary(
+                        results=results,
+                        target_date=yesterday,
+                        monthly_profit=monthly_profit,
+                    )
+
+                logger.info("Results checker job completed (daily picks only)")
                 return
 
             logger.info(f"Found {len(pending_recs)} pending recommendations")

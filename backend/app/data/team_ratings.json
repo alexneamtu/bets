@@ -1,1110 +1,138 @@
 {
-  "1.SK Prostejov": {
-    "attack": 1.303,
-    "defense": 1.123
-  },
-  "ASA AL": {
-    "attack": 1.62,
-    "defense": 0.705
-  },
-  "AZ Alkmaar": {
-    "attack": 1.644,
-    "defense": 0.698
-  },
-  "Abha": {
-    "attack": 1.269,
-    "defense": 1.025
-  },
-  "Adelaide United (F)": {
-    "attack": 1.284,
-    "defense": 1.071
-  },
-  "Agua Santa SP": {
-    "attack": 1.218,
-    "defense": 1.111
-  },
-  "Al Akhdoud": {
-    "attack": 1.275,
-    "defense": 1.033
-  },
-  "Al Anwar": {
-    "attack": 1.4,
-    "defense": 0.932
-  },
-  "Al Arabi": {
-    "attack": 1.151,
-    "defense": 1.333
-  },
-  "Al Batin": {
-    "attack": 1.065,
-    "defense": 1.619
-  },
-  "Al Ettifaq": {
-    "attack": 1.217,
-    "defense": 1.153
-  },
-  "Al Faisaly": {
-    "attack": 1.192,
-    "defense": 1.196
-  },
-  "Al Jabalain": {
-    "attack": 1.593,
-    "defense": 0.742
-  },
-  "Al Jandal": {
-    "attack": 1.159,
-    "defense": 1.28
-  },
-  "Al Jubail": {
-    "attack": 1.128,
-    "defense": 1.374
-  },
-  "Al Nassr": {
-    "attack": 1.547,
-    "defense": 0.67
-  },
-  "Al Riyadh": {
-    "attack": 1.196,
-    "defense": 1.148
-  },
-  "Al Zulfi": {
-    "attack": 1.364,
-    "defense": 0.951
-  },
-  "Altrincham": {
-    "attack": 1.062,
-    "defense": 1.643
-  },
-  "America MG": {
-    "attack": 1.072,
-    "defense": 1.342
-  },
-  "America SE": {
-    "attack": 1.359,
-    "defense": 0.944
-  },
-  "Anapolina": {
-    "attack": 1.253,
-    "defense": 1.093
-  },
-  "Argentinos Juniors": {
-    "attack": 1.716,
-    "defense": 0.623
-  },
-  "Arsenal": {
-    "attack": 1.27,
-    "defense": 1.071
-  },
-  "Arsenal (F)": {
-    "attack": 1.431,
-    "defense": 0.978
-  },
-  "Aruc DF": {
-    "attack": 1.031,
-    "defense": 1.811
-  },
-  "Ascot United": {
-    "attack": 1.237,
-    "defense": 1.205
-  },
-  "Atalanta": {
-    "attack": 1.444,
-    "defense": 0.848
-  },
-  "Athletic Bilbao": {
-    "attack": 1.113,
-    "defense": 1.399
-  },
-  "Athletic Club MG": {
-    "attack": 1.212,
-    "defense": 1.111
-  },
-  "Atletico Cajazeirense": {
-    "attack": 1.27,
-    "defense": 1.123
-  },
-  "Atletico GO": {
-    "attack": 1.412,
-    "defense": 0.786
-  },
-  "Atletico Gloriense SE": {
-    "attack": 1.156,
-    "defense": 1.273
-  },
-  "Atletico MG": {
-    "attack": 1.335,
-    "defense": 0.848
-  },
-  "Atletico Madrid": {
-    "attack": 1.291,
-    "defense": 1.0
-  },
-  "Austria Klagenfurt": {
-    "attack": 1.506,
-    "defense": 0.833
-  },
-  "Avai": {
-    "attack": 1.18,
-    "defense": 1.135
-  },
-  "Avenida RS": {
-    "attack": 1.029,
-    "defense": 1.441
-  },
-  "Bangu": {
-    "attack": 1.156,
-    "defense": 1.273
-  },
-  "Barcelona": {
-    "attack": 1.343,
-    "defense": 0.975
-  },
-  "Bayern Munchen": {
-    "attack": 1.793,
-    "defense": 0.594
-  },
-  "Benfica": {
-    "attack": 1.105,
-    "defense": 1.414
-  },
-  "Betim": {
-    "attack": 1.378,
-    "defense": 0.86
-  },
-  "Botafogo PB": {
-    "attack": 1.482,
-    "defense": 0.725
-  },
-  "Botafogo RJ": {
-    "attack": 1.521,
-    "defense": 0.783
-  },
-  "Botev Plovdiv": {
-    "attack": 1.089,
-    "defense": 1.47
-  },
-  "Brasilia DF": {
-    "attack": 1.089,
-    "defense": 1.539
-  },
-  "Brasiliense": {
-    "attack": 1.53,
-    "defense": 0.786
-  },
-  "Bristol Manor Farm": {
-    "attack": 1.288,
-    "defense": 1.088
-  },
-  "Brusque": {
-    "attack": 1.329,
-    "defense": 0.91
-  },
-  "Bulle": {
-    "attack": 1.065,
-    "defense": 1.659
-  },
-  "CA Penarol": {
-    "attack": 1.288,
-    "defense": 1.082
-  },
-  "CRAC": {
-    "attack": 1.223,
-    "defense": 1.115
-  },
-  "CRB AL": {
-    "attack": 1.838,
-    "defense": 0.58
-  },
-  "CSA AL": {
-    "attack": 1.39,
-    "defense": 0.796
-  },
-  "CSE AL": {
-    "attack": 1.168,
-    "defense": 1.28
-  },
-  "Capital DF": {
-    "attack": 1.626,
-    "defense": 0.722
-  },
-  "Capivariano": {
-    "attack": 1.192,
-    "defense": 1.167
-  },
-  "Carlisle United": {
-    "attack": 1.18,
-    "defense": 1.237
-  },
-  "Carlos Renaux": {
-    "attack": 1.108,
-    "defense": 1.414
-  },
-  "Cascavel PR": {
-    "attack": 1.09,
-    "defense": 1.464
-  },
-  "Casric Stars": {
-    "attack": 1.504,
-    "defense": 0.805
-  },
-  "Ceara": {
-    "attack": 1.502,
-    "defense": 0.682
-  },
-  "Ceilandia": {
-    "attack": 1.723,
-    "defense": 0.667
-  },
-  "Centro Oeste": {
-    "attack": 1.032,
-    "defense": 1.76
-  },
-  "Chapada": {
-    "attack": 1.09,
-    "defense": 1.513
-  },
-  "Chapecoense": {
-    "attack": 1.242,
-    "defense": 1.008
-  },
-  "Chelmsford City": {
-    "attack": 1.267,
-    "defense": 1.082
-  },
-  "Chelsea": {
-    "attack": 1.7,
-    "defense": 1.029
-  },
-  "Chelsea (F)": {
-    "attack": 1.276,
-    "defense": 1.071
-  },
-  "Cianorte": {
-    "attack": 1.304,
+  "AS Roma": {
+    "attack": 1.352,
     "defense": 0.964
   },
-  "Coleshill T.": {
-    "attack": 1.216,
-    "defense": 1.255
-  },
-  "Colo Colo": {
-    "attack": 1.218,
-    "defense": 1.167
-  },
-  "Confianca PB": {
-    "attack": 0.99,
-    "defense": 1.668
-  },
-  "Confianca SE": {
-    "attack": 1.539,
-    "defense": 0.799
-  },
-  "Corby": {
-    "attack": 1.347,
-    "defense": 1.078
-  },
-  "Coritiba": {
-    "attack": 1.638,
-    "defense": 0.645
-  },
-  "Coruripe AL": {
-    "attack": 1.049,
-    "defense": 1.659
-  },
-  "Cruzeiro AL": {
-    "attack": 0.992,
-    "defense": 1.981
-  },
-  "Cuiaba": {
-    "attack": 1.828,
-    "defense": 0.58
-  },
-  "Damac": {
-    "attack": 0.952,
-    "defense": 1.811
-  },
-  "Decisao PE": {
-    "attack": 0.996,
-    "defense": 1.79
-  },
-  "Dubrava": {
-    "attack": 1.276,
-    "defense": 1.088
-  },
-  "Dunajska Streda": {
-    "attack": 1.329,
-    "defense": 1.082
-  },
-  "Dziugas Telsiai": {
-    "attack": 1.368,
-    "defense": 0.868
-  },
-  "EC de Patos PB": {
-    "attack": 1.237,
-    "defense": 1.14
-  },
-  "Eintracht Frankfurt": {
-    "attack": 1.281,
-    "defense": 1.025
-  },
-  "Enfield Town": {
-    "attack": 1.175,
-    "defense": 1.356
-  },
-  "Entite Manageoise": {
-    "attack": 1.352,
-    "defense": 1.123
-  },
-  "Excelsior": {
-    "attack": 1.045,
-    "defense": 1.694
-  },
-  "FK Pribram": {
-    "attack": 1.214,
-    "defense": 1.244
-  },
-  "Falcon": {
-    "attack": 1.091,
-    "defense": 1.539
-  },
-  "Farnborough": {
-    "attack": 1.23,
-    "defense": 1.19
-  },
-  "Ferrocarril Midland": {
-    "attack": 1.012,
-    "defense": 1.801
-  },
-  "Ferroviaria SP": {
-    "attack": 1.406,
-    "defense": 0.886
-  },
-  "First Vienna FC 1894 II": {
-    "attack": 1.17,
-    "defense": 1.404
-  },
-  "Flamengo": {
-    "attack": 1.415,
-    "defense": 0.886
-  },
-  "Flenu A": {
-    "attack": 1.339,
-    "defense": 1.033
-  },
-  "Floresta": {
-    "attack": 1.329,
-    "defense": 1.0
-  },
-  "Forest Green Rovers": {
-    "attack": 1.609,
-    "defense": 0.735
-  },
-  "Forte FC ES": {
-    "attack": 1.1,
-    "defense": 1.526
-  },
-  "Foz do Iguacu": {
-    "attack": 1.151,
-    "defense": 1.273
-  },
-  "Fredericia": {
-    "attack": 1.662,
-    "defense": 0.781
-  },
-  "Galatasaray": {
-    "attack": 1.175,
-    "defense": 1.244
-  },
-  "Gama DF": {
-    "attack": 1.543,
-    "defense": 0.771
-  },
-  "Ganshoren": {
-    "attack": 1.644,
-    "defense": 0.794
-  },
-  "Goias": {
-    "attack": 1.688,
-    "defense": 0.668
-  },
-  "Gornik Leczna": {
-    "attack": 1.364,
-    "defense": 1.016
-  },
-  "Grazer AK": {
-    "attack": 1.436,
-    "defense": 0.802
-  },
-  "Gremio Prudente": {
-    "attack": 1.2,
-    "defense": 1.135
-  },
-  "Gremio RS": {
-    "attack": 1.443,
-    "defense": 0.732
-  },
-  "Guarany RS": {
-    "attack": 0.994,
-    "defense": 1.581
-  },
-  "Guarany SE": {
-    "attack": 1.116,
-    "defense": 1.458
-  },
-  "Halifax Town": {
-    "attack": 1.406,
-    "defense": 0.944
-  },
-  "IMT Novi Belgrad": {
-    "attack": 0.936,
-    "defense": 1.801
-  },
-  "Iguatu CE": {
-    "attack": 1.181,
-    "defense": 1.227
-  },
-  "Imperatriz": {
-    "attack": 1.254,
-    "defense": 1.025
-  },
-  "Inter de Limeira": {
-    "attack": 1.13,
-    "defense": 1.342
-  },
-  "Inter de Santa Maria": {
-    "attack": 1.028,
-    "defense": 1.75
-  },
-  "Internacional RS": {
-    "attack": 1.681,
-    "defense": 0.66
-  },
-  "Itabaiana": {
-    "attack": 1.484,
-    "defense": 0.833
-  },
-  "Itabirito": {
-    "attack": 1.148,
-    "defense": 1.312
-  },
-  "Ituano": {
-    "attack": 1.242,
-    "defense": 1.033
-  },
-  "Itz Sport MA": {
-    "attack": 1.022,
-    "defense": 1.856
-  },
-  "Jadran Dekani": {
-    "attack": 1.056,
-    "defense": 1.731
-  },
-  "Jataiense": {
-    "attack": 1.03,
-    "defense": 1.513
-  },
-  "Jeddah Club": {
-    "attack": 1.428,
-    "defense": 0.881
-  },
-  "Joinville": {
-    "attack": 1.455,
-    "defense": 0.837
-  },
-  "Juazeirense": {
-    "attack": 0.999,
-    "defense": 1.868
-  },
-  "Juventus": {
-    "attack": 1.455,
-    "defense": 0.83
-  },
-  "Juventus SP": {
-    "attack": 1.386,
-    "defense": 0.957
-  },
-  "Kolos Kovalivka": {
-    "attack": 1.335,
-    "defense": 0.978
-  },
-  "Lagarto": {
-    "attack": 1.484,
-    "defense": 0.856
-  },
-  "Levski Sofia": {
-    "attack": 1.284,
-    "defense": 1.067
-  },
-  "Linense": {
-    "attack": 1.198,
-    "defense": 1.135
-  },
-  "Liverpool": {
-    "attack": 1.27,
-    "defense": 1.036
-  },
-  "Lokomotiv Sofia": {
-    "attack": 1.307,
-    "defense": 1.115
-  },
-  "London Lions": {
-    "attack": 1.341,
-    "defense": 1.0
-  },
-  "Luverdense": {
-    "attack": 1.329,
-    "defense": 0.978
-  },
-  "Maguary": {
-    "attack": 1.363,
-    "defense": 0.881
-  },
-  "Manchester City": {
-    "attack": 1.492,
-    "defense": 0.82
-  },
-  "Manchester City (F)": {
-    "attack": 1.223,
-    "defense": 1.211
-  },
-  "Manchester United (F)": {
-    "attack": 1.171,
-    "defense": 1.379
-  },
-  "Maranhao": {
-    "attack": 1.753,
-    "defense": 0.645
-  },
-  "Marchfeld Donauauen": {
-    "attack": 1.128,
-    "defense": 1.494
-  },
-  "Marica": {
-    "attack": 1.359,
-    "defense": 0.944
-  },
-  "Marumo Gallants": {
-    "attack": 1.148,
-    "defense": 1.221
-  },
-  "Middlesbrough": {
-    "attack": 1.274,
-    "defense": 0.985
-  },
-  "Midlands Wanderers FC": {
-    "attack": 1.094,
-    "defense": 1.488
-  },
-  "Miedz Legnica": {
-    "attack": 1.261,
-    "defense": 1.175
-  },
-  "Mirassol": {
-    "attack": 1.313,
-    "defense": 0.978
-  },
-  "Mixto MT": {
-    "attack": 1.171,
-    "defense": 1.227
-  },
-  "Monte Azul": {
-    "attack": 1.231,
-    "defense": 1.123
-  },
-  "Morecambe": {
-    "attack": 1.156,
-    "defense": 1.342
-  },
-  "Moto Club": {
-    "attack": 1.297,
-    "defense": 1.061
-  },
-  "Murici AL": {
-    "attack": 1.038,
-    "defense": 1.464
-  },
-  "Neom SC": {
-    "attack": 1.25,
-    "defense": 1.061
-  },
-  "Newcastle": {
-    "attack": 1.632,
-    "defense": 0.722
-  },
-  "Newcastle Jets (F)": {
-    "attack": 1.223,
-    "defense": 1.227
-  },
-  "Noroeste": {
-    "attack": 1.288,
-    "defense": 1.025
-  },
-  "North MG": {
-    "attack": 1.141,
-    "defense": 1.227
-  },
-  "Novo Hamburgo": {
-    "attack": 1.162,
-    "defense": 1.167
-  },
-  "Nowy Dwor Mazowiecki": {
-    "attack": 1.067,
-    "defense": 1.721
-  },
-  "OFK Belgrad": {
-    "attack": 1.218,
-    "defense": 1.227
-  },
-  "Olympique Marseille": {
-    "attack": 1.129,
-    "defense": 1.321
-  },
-  "Operario CEOV": {
-    "attack": 1.521,
-    "defense": 0.796
-  },
-  "Operario PR": {
-    "attack": 1.488,
-    "defense": 0.796
-  },
-  "Osasco Sporting": {
-    "attack": 1.217,
-    "defense": 1.14
-  },
-  "PSV Eindhoven": {
-    "attack": 1.056,
-    "defense": 1.676
-  },
-  "Pafos": {
-    "attack": 0.996,
-    "defense": 1.916
-  },
-  "Paranoa": {
-    "attack": 1.539,
-    "defense": 0.794
-  },
-  "Partizan": {
-    "attack": 1.393,
-    "defense": 0.872
-  },
-  "Pays Vert Ostiches-Ath": {
-    "attack": 1.404,
-    "defense": 0.881
-  },
-  "Penedense": {
-    "attack": 1.364,
-    "defense": 0.971
-  },
-  "Podbeskidzie Bielsko-Biala": {
-    "attack": 1.681,
-    "defense": 0.739
-  },
-  "Pogon Grodzisk Mazowiecki": {
-    "attack": 1.34,
-    "defense": 1.071
-  },
-  "Pogon Szczecin II": {
-    "attack": 1.095,
-    "defense": 1.482
-  },
-  "Polonia Bytom": {
-    "attack": 1.329,
-    "defense": 1.061
-  },
-  "Ponte Preta": {
-    "attack": 1.049,
-    "defense": 1.436
-  },
-  "Porto Vitoria": {
-    "attack": 1.53,
-    "defense": 0.82
-  },
-  "Portsmouth": {
-    "attack": 1.106,
-    "defense": 1.414
-  },
-  "Portuguesa SP": {
-    "attack": 1.085,
-    "defense": 1.513
-  },
-  "Posusje": {
-    "attack": 1.508,
-    "defense": 0.827
-  },
-  "Pouso Alegre": {
-    "attack": 1.25,
-    "defense": 1.067
-  },
-  "Puszcza Niepolomice": {
-    "attack": 1.528,
-    "defense": 0.725
-  },
-  "Qarabag": {
-    "attack": 1.192,
-    "defense": 1.221
-  },
-  "RB Bragantino": {
-    "attack": 1.171,
-    "defense": 1.205
-  },
-  "RCS Brainois": {
-    "attack": 1.644,
-    "defense": 0.771
-  },
-  "RFC Tournai": {
-    "attack": 1.089,
-    "defense": 1.694
-  },
-  "RSC Tilffois A": {
-    "attack": 1.095,
-    "defense": 1.494
-  },
-  "RSD Jette": {
-    "attack": 1.26,
-    "defense": 1.14
-  },
-  "RUS Binche": {
-    "attack": 1.078,
-    "defense": 1.694
-  },
-  "Radnicki 1923": {
-    "attack": 1.168,
-    "defense": 1.374
-  },
-  "Radomlje": {
-    "attack": 1.041,
-    "defense": 1.567
-  },
-  "Raeren-Eynatten": {
-    "attack": 1.466,
-    "defense": 0.957
-  },
-  "Rapid Viena II": {
-    "attack": 1.508,
-    "defense": 0.881
-  },
-  "Real Brasilia": {
-    "attack": 1.056,
-    "defense": 1.668
-  },
-  "Real Madrid": {
-    "attack": 1.329,
-    "defense": 1.033
-  },
-  "Red Star Penzing": {
-    "attack": 1.098,
-    "defense": 1.659
-  },
-  "Resovia Rzeszow": {
-    "attack": 1.189,
-    "defense": 1.28
-  },
-  "Retro PE": {
-    "attack": 1.186,
-    "defense": 1.237
-  },
-  "Rochdale": {
-    "attack": 1.331,
-    "defense": 0.957
-  },
-  "Royal Aywaille": {
-    "attack": 1.162,
-    "defense": 1.43
-  },
-  "Royale Union Hutoise": {
-    "attack": 1.198,
-    "defense": 1.351
-  },
-  "Royale Union SG": {
-    "attack": 0.999,
-    "defense": 1.916
-  },
-  "Rubin Kazan": {
-    "attack": 1.542,
-    "defense": 0.645
-  },
-  "Ruch Chorzow": {
-    "attack": 1.209,
-    "defense": 1.227
-  },
-  "Rudar Prijedor": {
-    "attack": 1.668,
-    "defense": 0.722
-  },
-  "SC Retz": {
-    "attack": 1.363,
-    "defense": 0.992
-  },
-  "SK Kladno": {
-    "attack": 1.34,
-    "defense": 1.071
-  },
-  "Samambaia": {
-    "attack": 1.078,
-    "defense": 1.546
-  },
-  "Samorin": {
-    "attack": 1.261,
-    "defense": 1.196
-  },
-  "Sampaio Correa MA": {
-    "attack": 1.209,
+  "Aston Villa": {
+    "attack": 1.196,
     "defense": 1.181
   },
-  "Santa Catarina": {
-    "attack": 1.141,
-    "defense": 1.227
+  "Bologna": {
+    "attack": 1.455,
+    "defense": 0.848
   },
-  "Santa Cruz PE": {
-    "attack": 1.288,
-    "defense": 1.016
-  },
-  "Santo Andre SP": {
-    "attack": 1.156,
-    "defense": 1.262
-  },
-  "Sao Bento SP": {
-    "attack": 1.258,
+  "Braga": {
+    "attack": 1.221,
     "defense": 1.111
   },
-  "Sao Bernardo": {
-    "attack": 1.377,
-    "defense": 0.814
+  "Celta Vigo": {
+    "attack": 1.293,
+    "defense": 1.016
   },
-  "Sao Jose SP": {
-    "attack": 1.244,
-    "defense": 1.061
-  },
-  "Sao Joseense PR": {
-    "attack": 1.022,
-    "defense": 1.685
-  },
-  "Sao Luiz RS": {
-    "attack": 1.288,
-    "defense": 0.957
-  },
-  "Sao Paulo": {
-    "attack": 1.521,
-    "defense": 0.786
-  },
-  "Segesta": {
-    "attack": 1.235,
-    "defense": 1.211
-  },
-  "Sergipe": {
-    "attack": 1.106,
-    "defense": 1.458
-  },
-  "Sertaozinho": {
-    "attack": 1.266,
-    "defense": 1.042
-  },
-  "Sheffield United": {
-    "attack": 1.2,
-    "defense": 1.196
-  },
-  "Skive IK": {
-    "attack": 1.083,
-    "defense": 1.721
-  },
-  "Slavia Kromeriz": {
-    "attack": 1.269,
-    "defense": 1.127
-  },
-  "Slavia Praga": {
-    "attack": 0.988,
-    "defense": 1.685
-  },
-  "Sobradinho": {
-    "attack": 1.085,
-    "defense": 1.526
-  },
-  "Sokol Kleczew": {
-    "attack": 1.474,
-    "defense": 0.781
-  },
-  "Solihull Moors": {
-    "attack": 1.146,
-    "defense": 1.333
-  },
-  "Solin": {
-    "attack": 1.103,
-    "defense": 1.494
-  },
-  "Southall FC": {
-    "attack": 1.313,
-    "defense": 1.123
-  },
-  "Southampton": {
-    "attack": 1.307,
-    "defense": 1.042
-  },
-  "Sport Recife": {
-    "attack": 1.709,
-    "defense": 0.589
-  },
-  "Sport Sinop": {
-    "attack": 0.992,
-    "defense": 1.968
-  },
-  "Sporting Bruxelles": {
-    "attack": 1.27,
-    "defense": 1.175
-  },
-  "Stal Rzeszow": {
-    "attack": 1.214,
-    "defense": 1.244
-  },
-  "Stoke City": {
-    "attack": 1.165,
-    "defense": 1.205
-  },
-  "Swit Szczecin": {
-    "attack": 1.398,
-    "defense": 0.881
-  },
-  "TS Galaxy": {
-    "attack": 1.324,
-    "defense": 0.927
-  },
-  "Tamworth": {
-    "attack": 1.196,
-    "defense": 1.211
-  },
-  "Taubate": {
-    "attack": 1.162,
-    "defense": 1.312
-  },
-  "Tauras Taurage": {
-    "attack": 1.086,
+  "Celtic": {
+    "attack": 1.113,
     "defense": 1.414
   },
-  "Tavistock FC": {
-    "attack": 1.235,
-    "defense": 1.237
-  },
-  "Tirol CEFAT": {
-    "attack": 0.96,
-    "defense": 1.712
-  },
-  "Tombense": {
-    "attack": 1.329,
-    "defense": 0.91
-  },
-  "Tuntum": {
-    "attack": 1.192,
-    "defense": 1.161
-  },
-  "URT MG": {
-    "attack": 1.118,
-    "defense": 1.3
-  },
-  "Uberlandia": {
-    "attack": 1.386,
-    "defense": 0.927
-  },
-  "Unia Swarzedz": {
-    "attack": 1.027,
-    "defense": 1.651
-  },
-  "Union La Calamine": {
-    "attack": 1.237,
-    "defense": 1.262
-  },
-  "VST Voelkermarkt": {
-    "attack": 1.063,
-    "defense": 1.721
-  },
-  "Vasco da Gama": {
-    "attack": 1.13,
-    "defense": 1.356
-  },
-  "Viktoria Zizkov": {
-    "attack": 1.254,
-    "defense": 1.221
-  },
-  "Vitoria BA": {
-    "attack": 1.761,
-    "defense": 0.594
-  },
-  "Vitoria PE": {
-    "attack": 1.095,
-    "defense": 1.404
-  },
-  "Vlasim": {
-    "attack": 1.324,
-    "defense": 1.161
-  },
-  "Volta Redonda": {
-    "attack": 1.084,
-    "defense": 1.513
-  },
-  "Votuporanguense": {
-    "attack": 1.352,
-    "defense": 0.944
-  },
-  "Watford": {
-    "attack": 1.455,
+  "Dinamo Zagreb": {
+    "attack": 1.469,
     "defense": 0.833
   },
-  "Wealdstone": {
-    "attack": 1.318,
-    "defense": 1.033
+  "FC Basel": {
+    "attack": 1.203,
+    "defense": 1.205
   },
-  "Wiener Viktoria": {
-    "attack": 1.62,
-    "defense": 0.814
+  "FC Midtjylland": {
+    "attack": 1.316,
+    "defense": 0.944
   },
-  "Wisla Krakow": {
-    "attack": 1.16,
-    "defense": 1.342
+  "FC Porto": {
+    "attack": 1.356,
+    "defense": 0.84
   },
-  "Wisla Krakow II": {
-    "attack": 1.064,
-    "defense": 1.75
-  },
-  "Wisla Plock": {
-    "attack": 1.428,
-    "defense": 0.971
-  },
-  "Wislanie Skawina": {
-    "attack": 0.99,
-    "defense": 1.77
-  },
-  "XV de Piracicaba": {
-    "attack": 1.25,
-    "defense": 1.082
-  },
-  "Xamax": {
-    "attack": 1.62,
-    "defense": 0.742
-  },
-  "York City": {
-    "attack": 1.288,
-    "defense": 1.008
-  },
-  "Ypiranga RS": {
-    "attack": 1.38,
-    "defense": 0.783
-  },
-  "Zaglebie Lubin": {
-    "attack": 1.221,
-    "defense": 1.227
-  },
-  "Zeleziarne Podbrezova": {
-    "attack": 1.233,
+  "FC Utrecht": {
+    "attack": 1.18,
     "defense": 1.196
   },
-  "Zlate Moravce Vrable": {
-    "attack": 1.237,
+  "FCSB": {
+    "attack": 1.106,
+    "defense": 1.436
+  },
+  "Fenerbahce": {
+    "attack": 1.297,
+    "defense": 1.033
+  },
+  "Ferencvaros": {
+    "attack": 1.293,
+    "defense": 1.008
+  },
+  "Feyenoord Rotterdam": {
+    "attack": 1.582,
+    "defense": 0.762
+  },
+  "Go Ahead Eagles": {
+    "attack": 1.154,
+    "defense": 1.312
+  },
+  "Lille": {
+    "attack": 1.189,
+    "defense": 1.175
+  },
+  "Ludogorets Razgrad": {
+    "attack": 1.156,
+    "defense": 1.292
+  },
+  "Lyon": {
+    "attack": 1.37,
+    "defense": 0.86
+  },
+  "Maccabi Tel-Aviv": {
+    "attack": 1.012,
+    "defense": 1.845
+  },
+  "Nice": {
+    "attack": 1.386,
+    "defense": 0.938
+  },
+  "Nottingham Forest": {
+    "attack": 1.231,
+    "defense": 1.067
+  },
+  "PAOK Salonika": {
+    "attack": 1.303,
+    "defense": 1.025
+  },
+  "Panathinaikos": {
+    "attack": 1.185,
+    "defense": 1.175
+  },
+  "RB Salzburg": {
+    "attack": 1.313,
+    "defense": 1.048
+  },
+  "Racing Genk": {
+    "attack": 1.269,
+    "defense": 1.008
+  },
+  "Rangers": {
+    "attack": 1.372,
+    "defense": 0.944
+  },
+  "Real Betis": {
+    "attack": 1.192,
     "defense": 1.19
   },
-  "Znicz Pruszkow": {
-    "attack": 1.662,
-    "defense": 0.746
+  "SC Freiburg": {
+    "attack": 1.745,
+    "defense": 0.623
   },
-  "Zorya Lugansk": {
-    "attack": 1.26,
-    "defense": 1.127
+  "SK Brann": {
+    "attack": 1.138,
+    "defense": 1.3
+  },
+  "SK Sturm Graz": {
+    "attack": 1.074,
+    "defense": 1.603
+  },
+  "VfB Stuttgart": {
+    "attack": 1.165,
+    "defense": 1.262
+  },
+  "Viktoria Plzen": {
+    "attack": 1.067,
+    "defense": 1.389
+  },
+  "Young Boys": {
+    "attack": 1.08,
+    "defense": 1.42
   }
 }
