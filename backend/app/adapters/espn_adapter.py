@@ -84,14 +84,18 @@ async def _fetch_espn_news(url: str) -> list[dict[str, Any]]:
                 except (ValueError, AttributeError):
                     pub_date = datetime.now(timezone.utc)
 
-                articles.append({
-                    "headline": article.get("headline", ""),
-                    "description": article.get("description", ""),
-                    "url": article.get("links", {}).get("web", {}).get("href", ""),
-                    "published": pub_date.isoformat(),
-                    "source": "ESPN",
-                    "categories": [c.get("description", "") for c in article.get("categories", [])],
-                })
+                articles.append(
+                    {
+                        "headline": article.get("headline", ""),
+                        "description": article.get("description", ""),
+                        "url": article.get("links", {}).get("web", {}).get("href", ""),
+                        "published": pub_date.isoformat(),
+                        "source": "ESPN",
+                        "categories": [
+                            c.get("description", "") for c in article.get("categories", [])
+                        ],
+                    }
+                )
 
             return articles
 
@@ -135,13 +139,15 @@ async def _fetch_espn_rss(url: str) -> list[dict[str, Any]]:
                 description = item.find("description")
                 pub_date = item.find("pubDate")
 
-                articles.append({
-                    "headline": title.text if title is not None else "",
-                    "description": description.text if description is not None else "",
-                    "url": link.text if link is not None else "",
-                    "published": pub_date.text if pub_date is not None else "",
-                    "source": "ESPN",
-                })
+                articles.append(
+                    {
+                        "headline": title.text if title is not None else "",
+                        "description": description.text if description is not None else "",
+                        "url": link.text if link is not None else "",
+                        "published": pub_date.text if pub_date is not None else "",
+                        "source": "ESPN",
+                    }
+                )
 
             return articles
 
@@ -283,9 +289,11 @@ async def search_match_news(
     for article in all_news:
         text = f"{article.get('headline', '')} {article.get('description', '')}".lower()
         # Article mentions both teams or "vs"
-        if (team1_lower in text and team2_lower in text) or \
-           (team1_lower in text and "vs" in text) or \
-           (team2_lower in text and "vs" in text):
+        if (
+            (team1_lower in text and team2_lower in text)
+            or (team1_lower in text and "vs" in text)
+            or (team2_lower in text and "vs" in text)
+        ):
             match_news.append(article)
 
     # Also include articles that mention either team
@@ -322,8 +330,28 @@ def extract_news_items(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     # Sentiment keywords
     sentiment_keywords = {
-        "negative": ["injured", "out", "doubt", "suspended", "poor", "struggling", "missing", "loss", "defeat"],
-        "positive": ["fit", "returns", "available", "confident", "strong", "back", "recovered", "win", "victory"],
+        "negative": [
+            "injured",
+            "out",
+            "doubt",
+            "suspended",
+            "poor",
+            "struggling",
+            "missing",
+            "loss",
+            "defeat",
+        ],
+        "positive": [
+            "fit",
+            "returns",
+            "available",
+            "confident",
+            "strong",
+            "back",
+            "recovered",
+            "win",
+            "victory",
+        ],
     }
 
     news_items = []
@@ -349,14 +377,16 @@ def extract_news_items(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
         elif pos_count > neg_count:
             sentiment = "positive"
 
-        news_items.append({
-            "headline": headline[:150],
-            "source": "ESPN",
-            "url": article.get("url", ""),
-            "sentiment": sentiment,
-            "category": category,
-            "published": article.get("published", ""),
-        })
+        news_items.append(
+            {
+                "headline": headline[:150],
+                "source": "ESPN",
+                "url": article.get("url", ""),
+                "sentiment": sentiment,
+                "category": category,
+                "published": article.get("published", ""),
+            }
+        )
 
     return news_items
 

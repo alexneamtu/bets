@@ -293,9 +293,7 @@ app.add_middleware(ValidationMiddleware)
 
 # Trusted Host Middleware (in production)
 if settings.env == "production" and settings.allowed_hosts:
-    app.add_middleware(
-        TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts
-    )
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
 
 
 # Security Headers Middleware

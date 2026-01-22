@@ -32,20 +32,38 @@ def _normalize_name(name: str) -> str:
 
     # Remove common football suffixes
     suffixes = [
-        " fc", " sc", " cf", " ac", " fk", " sk", " afc", " sfc",
-        " united", " city", " town", " athletic", " rovers",
-        " bucuresti", " bucharest", " bucureşti",
-        " 1", " ii", " b", " u23", " u21", " u19",
+        " fc",
+        " sc",
+        " cf",
+        " ac",
+        " fk",
+        " sk",
+        " afc",
+        " sfc",
+        " united",
+        " city",
+        " town",
+        " athletic",
+        " rovers",
+        " bucuresti",
+        " bucharest",
+        " bucureşti",
+        " 1",
+        " ii",
+        " b",
+        " u23",
+        " u21",
+        " u19",
     ]
     for suffix in suffixes:
         if normalized.endswith(suffix):
-            normalized = normalized[:-len(suffix)].strip()
+            normalized = normalized[: -len(suffix)].strip()
 
     # Remove common prefixes
     prefixes = ["fc ", "sc ", "cf ", "ac ", "fk ", "sk ", "afc ", "fcs "]
     for prefix in prefixes:
         if normalized.startswith(prefix):
-            normalized = normalized[len(prefix):].strip()
+            normalized = normalized[len(prefix) :].strip()
 
     return normalized
 
@@ -136,9 +154,7 @@ def _find_best_odds_match(
             best_match = odds_data
 
     if best_match:
-        logger.debug(
-            f"Matched '{ss_home}' vs '{ss_away}' with score {best_score:.2f}"
-        )
+        logger.debug(f"Matched '{ss_home}' vs '{ss_away}' with score {best_score:.2f}")
 
     return best_match
 

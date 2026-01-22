@@ -73,7 +73,7 @@ def _normalize_team_name(name: str) -> str:
     suffixes = [" fc", " sc", " cf", " ac", " afc", " united", " city"]
     for suffix in suffixes:
         if normalized.endswith(suffix):
-            normalized = normalized[:-len(suffix)].strip()
+            normalized = normalized[: -len(suffix)].strip()
 
     return normalized
 
@@ -179,20 +179,25 @@ def _parse_injuries_page(html: str, team_name: str) -> list[dict[str, Any]]:
                 for cell in injury_cells:
                     text = cell.get_text(strip=True)
                     # Look for injury description
-                    if any(word in text.lower() for word in ["injury", "strain", "fracture", "ligament"]):
+                    if any(
+                        word in text.lower()
+                        for word in ["injury", "strain", "fracture", "ligament"]
+                    ):
                         injury_type = text
                     # Look for date
                     if re.match(r"\d{2}/\d{2}/\d{4}|\d{4}-\d{2}-\d{2}", text):
                         expected_return = text
 
-                injuries.append({
-                    "player": player_name,
-                    "position": position,
-                    "injury_type": injury_type,
-                    "expected_return": expected_return,
-                    "team": team_name,
-                    "source": "Transfermarkt",
-                })
+                injuries.append(
+                    {
+                        "player": player_name,
+                        "position": position,
+                        "injury_type": injury_type,
+                        "expected_return": expected_return,
+                        "team": team_name,
+                        "source": "Transfermarkt",
+                    }
+                )
 
             except Exception as e:
                 logger.debug(f"Failed to parse injury row: {e}")
@@ -253,7 +258,9 @@ async def fetch_match_injuries(
     Returns:
         Dictionary with injuries for each team
     """
-    cache_key = f"match_injuries:{_normalize_team_name(home_team)}:{_normalize_team_name(away_team)}"
+    cache_key = (
+        f"match_injuries:{_normalize_team_name(home_team)}:{_normalize_team_name(away_team)}"
+    )
 
     if cache_key in _tm_cache:
         cached = _tm_cache[cache_key]
@@ -301,14 +308,16 @@ def extract_injury_news(injuries: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if expected_return != "Unknown":
             headline += f", expected return: {expected_return}"
 
-        news_items.append({
-            "headline": headline,
-            "source": "Transfermarkt",
-            "url": "",  # Could construct URL if we have player ID
-            "sentiment": "negative",
-            "category": "injury",
-            "details": f"Position: {injury.get('position', 'Unknown')}",
-        })
+        news_items.append(
+            {
+                "headline": headline,
+                "source": "Transfermarkt",
+                "url": "",  # Could construct URL if we have player ID
+                "sentiment": "negative",
+                "category": "injury",
+                "details": f"Position: {injury.get('position', 'Unknown')}",
+            }
+        )
 
     return news_items
 

@@ -186,11 +186,7 @@ async def get_results_by_teams_batch(
         for home, away in team_pairs
     ]
 
-    stmt = (
-        select(Recommendation)
-        .where(or_(*conditions))
-        .order_by(Recommendation.kickoff.desc())
-    )
+    stmt = select(Recommendation).where(or_(*conditions)).order_by(Recommendation.kickoff.desc())
     result = await session.execute(stmt)
     recs = result.scalars().all()
 

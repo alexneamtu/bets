@@ -685,9 +685,12 @@ async def _update_daily_picks_results(
                 best_bet_selections, match_results, ticket_type="accumulator"
             )
             best_bet_pnl = calculate_pnl(
-                best_bet_result, pick.best_bet_stake, pick.best_bet_odds,
-                ticket_type="accumulator", legs_won=best_bet_legs_won,
-                selections=best_bet_selections
+                best_bet_result,
+                pick.best_bet_stake,
+                pick.best_bet_odds,
+                ticket_type="accumulator",
+                legs_won=best_bet_legs_won,
+                selections=best_bet_selections,
             )
 
             # Calculate alternative result (may be system or accumulator)
@@ -695,9 +698,12 @@ async def _update_daily_picks_results(
                 alt_selections, match_results, ticket_type=alt_ticket_type
             )
             alt_pnl = calculate_pnl(
-                alt_result, pick.alt_stake, pick.alt_odds,
-                ticket_type=alt_ticket_type, legs_won=alt_legs_won,
-                selections=alt_selections
+                alt_result,
+                pick.alt_stake,
+                pick.alt_odds,
+                ticket_type=alt_ticket_type,
+                legs_won=alt_legs_won,
+                selections=alt_selections,
             )
 
             # Update if either ticket has a final result

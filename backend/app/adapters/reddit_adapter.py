@@ -86,16 +86,18 @@ async def _fetch_subreddit_posts(
             for child in data.get("data", {}).get("children", []):
                 post = child.get("data", {})
                 if post:
-                    posts.append({
-                        "title": post.get("title", ""),
-                        "selftext": post.get("selftext", "")[:500],  # Truncate long texts
-                        "score": post.get("score", 0),
-                        "num_comments": post.get("num_comments", 0),
-                        "url": f"https://reddit.com{post.get('permalink', '')}",
-                        "created_utc": post.get("created_utc", 0),
-                        "subreddit": subreddit,
-                        "upvote_ratio": post.get("upvote_ratio", 0.5),
-                    })
+                    posts.append(
+                        {
+                            "title": post.get("title", ""),
+                            "selftext": post.get("selftext", "")[:500],  # Truncate long texts
+                            "score": post.get("score", 0),
+                            "num_comments": post.get("num_comments", 0),
+                            "url": f"https://reddit.com{post.get('permalink', '')}",
+                            "created_utc": post.get("created_utc", 0),
+                            "subreddit": subreddit,
+                            "upvote_ratio": post.get("upvote_ratio", 0.5),
+                        }
+                    )
 
             return posts
 
@@ -205,8 +207,7 @@ async def fetch_predictions_posts(
     # Sort by score and recency
     now = datetime.now(timezone.utc).timestamp()
     all_posts.sort(
-        key=lambda p: p["score"] * (1 + 0.1 / (1 + (now - p["created_utc"]) / 86400)),
-        reverse=True
+        key=lambda p: p["score"] * (1 + 0.1 / (1 + (now - p["created_utc"]) / 86400)), reverse=True
     )
 
     result = all_posts[:10]
@@ -259,8 +260,7 @@ async def fetch_injury_news(
     # Sort by recency and score
     now = datetime.now(timezone.utc).timestamp()
     all_posts.sort(
-        key=lambda p: p["score"] * (1 + 0.5 / (1 + (now - p["created_utc"]) / 86400)),
-        reverse=True
+        key=lambda p: p["score"] * (1 + 0.5 / (1 + (now - p["created_utc"]) / 86400)), reverse=True
     )
 
     result = all_posts[:5]
@@ -315,14 +315,16 @@ def extract_predictions_from_posts(posts: list[dict[str, Any]]) -> list[dict[str
                         confidence = conf_level
                         break
 
-                predictions.append({
-                    "source": f"Reddit r/{post['subreddit']}",
-                    "prediction": prediction,
-                    "confidence": confidence,
-                    "reasoning": post["title"][:100],
-                    "url": post["url"],
-                    "score": post["score"],
-                })
+                predictions.append(
+                    {
+                        "source": f"Reddit r/{post['subreddit']}",
+                        "prediction": prediction,
+                        "confidence": confidence,
+                        "reasoning": post["title"][:100],
+                        "url": post["url"],
+                        "score": post["score"],
+                    }
+                )
                 break  # One prediction per post
 
     return predictions
@@ -371,14 +373,16 @@ def extract_news_from_posts(posts: list[dict[str, Any]]) -> list[dict[str, Any]]
         elif pos_count > neg_count:
             sentiment = "positive"
 
-        news_items.append({
-            "headline": post["title"][:150],
-            "source": f"Reddit r/{post['subreddit']}",
-            "url": post["url"],
-            "sentiment": sentiment,
-            "category": category,
-            "score": post["score"],
-        })
+        news_items.append(
+            {
+                "headline": post["title"][:150],
+                "source": f"Reddit r/{post['subreddit']}",
+                "url": post["url"],
+                "sentiment": sentiment,
+                "category": category,
+                "score": post["score"],
+            }
+        )
 
     return news_items
 

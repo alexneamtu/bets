@@ -79,9 +79,7 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
         update_progress(52, "Merging matches with odds...")
         matches = merge_football_matches(sofascore_football, superbet_football)
         tennis_matches = merge_tennis_matches(sofascore_tennis, superbet_tennis)
-        logger.info(
-            f"Merged: {len(matches)} football, {len(tennis_matches)} tennis matches"
-        )
+        logger.info(f"Merged: {len(matches)} football, {len(tennis_matches)} tennis matches")
         update_progress(60, f"Merged {len(matches)} football, {len(tennis_matches)} tennis")
 
         if not matches and not tennis_matches:

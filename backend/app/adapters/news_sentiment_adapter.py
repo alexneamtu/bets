@@ -564,14 +564,10 @@ async def _fetch_reddit_news(
         posts_task = reddit_adapter.fetch_match_posts(home_team, away_team, sport)
         predictions_task = reddit_adapter.fetch_predictions_posts(home_team, away_team, sport)
 
-        results = await asyncio.gather(
-            posts_task, predictions_task, return_exceptions=True
-        )
+        results = await asyncio.gather(posts_task, predictions_task, return_exceptions=True)
 
         # Handle exceptions with explicit type annotations
-        posts: list[dict[str, Any]] = (
-            [] if isinstance(results[0], BaseException) else results[0]
-        )
+        posts: list[dict[str, Any]] = [] if isinstance(results[0], BaseException) else results[0]
         prediction_posts: list[dict[str, Any]] = (
             [] if isinstance(results[1], BaseException) else results[1]
         )
