@@ -131,12 +131,27 @@ function TicketCard({ ticket, title, variant = "primary", onMarkPlaced, markingP
                       {statusInfo.icon}
                     </span>{" "}
                     {sel.match_id ? (
-                      <Link to={`/match/${sel.match_id}`} className="text-decoration-none text-dark">
-                        {sel.home_team} vs {sel.away_team}
-                        {sel.home_score !== undefined && sel.away_score !== undefined && (
-                          <span className="ms-2 text-muted">({sel.home_score}-{sel.away_score})</span>
-                        )}
-                      </Link>
+                      <>
+                        <Link to={`/match/${sel.match_id}`} className="text-decoration-none text-dark">
+                          {sel.home_team} vs {sel.away_team}
+                          {sel.home_score !== undefined && sel.away_score !== undefined && (
+                            <span className="ms-2 text-muted">({sel.home_score}-{sel.away_score})</span>
+                          )}
+                        </Link>
+                        <a
+                          href={`https://www.sofascore.com/${sel.sport === "tennis" ? "match" : "match"}/${sel.match_id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="ms-2 text-info"
+                          title="View on SofaScore"
+                          style={{ fontSize: "0.85em" }}
+                        >
+                          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <circle cx="12" cy="12" r="10"/>
+                            <polyline points="12 6 12 12 16 14"/>
+                          </svg>
+                        </a>
+                      </>
                     ) : (
                       <>
                         {sel.home_team} vs {sel.away_team}

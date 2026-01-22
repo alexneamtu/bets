@@ -266,6 +266,19 @@ function MatchCard({ match }: MatchCardProps) {
                 >
                   {statusConfig.icon} {statusConfig.label}
                 </span>
+                <a
+                  href={`https://www.sofascore.com/match/${match.id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ms-2 text-info"
+                  title="Live score on SofaScore"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="10"/>
+                    <polyline points="12 6 12 12 16 14"/>
+                  </svg>
+                </a>
               </small>
             </div>
 

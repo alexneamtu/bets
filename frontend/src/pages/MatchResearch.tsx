@@ -116,6 +116,19 @@ function MatchResearchPage() {
         <div className="card-body text-center">
           <h2>
             {match.home_team} vs {match.away_team}
+            <a
+              href={`https://www.sofascore.com/match/${match.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ms-2 text-info"
+              title="Live score on SofaScore"
+              style={{ fontSize: "0.6em", verticalAlign: "middle" }}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10"/>
+                <polyline points="12 6 12 12 16 14"/>
+              </svg>
+            </a>
           </h2>
           <p className="text-muted">{formatDateDisplay(match.kickoff)} | {match.league}</p>
 
