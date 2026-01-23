@@ -1015,19 +1015,57 @@ async def run_results_checker_job_with_progress(
             update_progress(10, "Fetching pending recommendations...")
             pending_recs = await get_pending_results(session)
 
-            if not pending_recs:
-                logger.info("No pending recommendations to check")
-                update_progress(100, "No pending recommendations")
-                return {"checked": 0, "won": 0, "lost": 0, "void": 0}
-
-            total = len(pending_recs)
-            logger.info(f"Found {total} pending recommendations")
-            update_progress(15, f"Found {total} pending recommendations")
-
             results: list[dict[str, Any]] = []
             won_count = 0
             lost_count = 0
             void_count = 0
+
+            if not pending_recs:
+                logger.info("No pending recommendations, checking daily picks directly")
+                update_progress(15, "Checking daily picks...")
+
+                # Check daily picks directly
+                results = await _check_daily_picks_directly(session)
+
+                if results:
+                    # Count outcomes
+                    for r in results:
+                        outcome = r.get("outcome", "void")
+                        if outcome == "won":
+                            won_count += 1
+                        elif outcome == "lost":
+                            lost_count += 1
+                        else:
+                            void_count += 1
+
+                    # Update daily picks with collected results
+                    update_progress(70, "Updating daily picks...")
+                    await _update_daily_picks_results(session, results)
+
+                    # Send Telegram notification
+                    update_progress(85, "Sending notification...")
+                    telegram = get_telegram_service()
+                    yesterday = date.today() - timedelta(days=1)
+                    first_of_month = date.today().replace(day=1)
+                    summary = await get_profit_summary(session, first_of_month)
+                    monthly_profit = summary.get("total_profit_ron", 0.0)
+                    await telegram.send_results_summary(
+                        results=results,
+                        target_date=yesterday,
+                        monthly_profit=monthly_profit,
+                    )
+
+                update_progress(100, f"Completed: {len(results)} results checked")
+                return {
+                    "checked": len(results),
+                    "won": won_count,
+                    "lost": lost_count,
+                    "void": void_count,
+                }
+
+            total = len(pending_recs)
+            logger.info(f"Found {total} pending recommendations")
+            update_progress(15, f"Found {total} pending recommendations")
 
             # Process each recommendation (15% to 80%)
             for i, rec in enumerate(pending_recs):
