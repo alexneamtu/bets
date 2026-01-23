@@ -83,12 +83,51 @@ def _normalize_team_name(name: str) -> str:
     # Convert to lowercase and strip
     normalized = normalized.lower().strip()
 
+    # Remove Brazilian state suffixes (e.g., "-RJ", "-SP", "-BA")
+    import re
+
+    normalized = re.sub(r"-[a-z]{2}$", "", normalized)
+
     # Remove common suffixes
     for suffix in [" fc", " sc", " cf", " ac", " fk", " sk", " 1", " ii"]:
         if normalized.endswith(suffix):
             normalized = normalized[: -len(suffix)].strip()
 
+    # Remove common prefixes that add noise
+    for prefix in ["club atletico ", "club ", "atletico ", "deportivo ", "real "]:
+        if normalized.startswith(prefix):
+            normalized = normalized[len(prefix) :].strip()
+
     return normalized
+
+
+def _extract_key_words(name: str) -> set[str]:
+    """Extract key identifying words from a team name."""
+    normalized = _normalize_team_name(name)
+
+    # Common words to filter out (not distinctive)
+    noise_words = {
+        "de",
+        "la",
+        "el",
+        "los",
+        "las",
+        "del",
+        "santa",
+        "san",
+        "fe",
+        "united",
+        "city",
+        "town",
+        "athletic",
+        "sporting",
+    }
+
+    words = normalized.split()
+    # Keep words that are distinctive (longer than 2 chars and not noise)
+    key_words = {w for w in words if len(w) > 2 and w not in noise_words}
+
+    return key_words
 
 
 def _fuzzy_team_match(search_term: str, team_name: str) -> bool:
@@ -109,6 +148,15 @@ def _fuzzy_team_match(search_term: str, team_name: str) -> bool:
     team_first = team_normalized.split()[0] if team_normalized else ""
     if search_first and team_first and (search_first == team_first):
         return True
+
+    # Key word overlap (handles "Union de Santa Fe" vs "Union")
+    search_keys = _extract_key_words(search_term)
+    team_keys = _extract_key_words(team_name)
+    if search_keys and team_keys:
+        # If any distinctive word matches, consider it a match
+        overlap = search_keys & team_keys
+        if overlap:
+            return True
 
     return False
 
@@ -752,8 +800,10 @@ async def _check_daily_picks_directly(session: Any) -> list[dict[str, Any]]:
 
     logger.info(f"Found {len(pending_picks)} pending daily picks to check directly")
 
-    # Collect all unique matches from selections
-    matches_to_check: dict[tuple[str, str], date] = {}
+    # Collect all selections with their details, keyed by match
+    # Structure: {(home, away): {selection_details, pick_date}}
+    selections_by_match: dict[tuple[str, str], dict[str, Any]] = {}
+
     for pick in pending_picks:
         try:
             best_bet_selections = json.loads(pick.best_bet_selections)
@@ -764,28 +814,57 @@ async def _check_daily_picks_directly(session: Any) -> list[dict[str, Any]]:
                 home = sel.get("home_team", "")
                 away = sel.get("away_team", "")
                 if home and away:
-                    matches_to_check[(home, away)] = pick.date
+                    key = (home, away)
+                    # Keep first occurrence (avoid duplicates from best_bet + alt)
+                    if key not in selections_by_match:
+                        selections_by_match[key] = {
+                            "selection": sel,
+                            "pick_date": pick.date,
+                        }
         except json.JSONDecodeError:
             continue
 
-    logger.info(f"Checking {len(matches_to_check)} unique matches from daily picks")
+    logger.info(f"Checking {len(selections_by_match)} unique matches from daily picks")
 
-    # Fetch results for each unique match
-    for (home_team, away_team), match_date in matches_to_check.items():
-        match_result = await fetch_match_result(home_team, away_team, match_date)
+    # Fetch results for each unique match and include selection details
+    for (home_team, away_team), sel_data in selections_by_match.items():
+        selection = sel_data["selection"]
+        pick_date = sel_data["pick_date"]
+
+        match_result = await fetch_match_result(home_team, away_team, pick_date)
 
         if match_result and match_result.get("status") == "FINISHED":
+            home_score = match_result.get("home_score")
+            away_score = match_result.get("away_score")
+
+            # Get bet details from selection
+            best_bet = selection.get("best_bet", selection.get("bet_code", ""))
+            odds = selection.get("odds", 1.0)
+            edge_percent = selection.get("edge_percent", 0.0)
+
+            # Determine outcome
+            outcome = determine_outcome(best_bet, home_score, away_score)
+
+            # Calculate profit (using default stake of 10 RON for display)
+            stake = 10.0
+            profit = calculate_profit(outcome, stake, odds)
+
             results.append(
                 {
                     "home_team": home_team,
                     "away_team": away_team,
-                    "home_score": match_result.get("home_score"),
-                    "away_score": match_result.get("away_score"),
+                    "home_score": home_score,
+                    "away_score": away_score,
+                    "best_bet": best_bet,
+                    "odds": odds,
+                    "edge_percent": edge_percent,
+                    "outcome": outcome,
+                    "profit_ron": profit,
                 }
             )
             logger.info(
                 f"Fetched result for {home_team} vs {away_team}: "
-                f"{match_result.get('home_score')}-{match_result.get('away_score')}"
+                f"{home_score}-{away_score}, bet={best_bet}, outcome={outcome}"
             )
 
         # Rate limit
