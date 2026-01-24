@@ -1,6 +1,5 @@
 """Tests for Dixon-Coles tau correction implementation."""
 
-import pytest
 
 from app.adapters.penaltyblog_adapter import dixon_coles_tau_correction
 

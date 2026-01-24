@@ -1,7 +1,8 @@
-import pytest
 from unittest.mock import AsyncMock
 
-from app.utils.retry import async_retry, RetryExhaustedError
+import pytest
+
+from app.utils.retry import RetryExhaustedError, async_retry
 
 
 @pytest.mark.asyncio

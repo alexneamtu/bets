@@ -1,7 +1,8 @@
 """Tests for backtest service."""
 
-import pytest
 from datetime import date
+
+import pytest
 
 from app.services.backtest_service import BacktestResult, run_backtest
 
