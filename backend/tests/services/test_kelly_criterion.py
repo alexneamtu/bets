@@ -1,6 +1,5 @@
 """Tests for Kelly Criterion stake calculation."""
 
-
 from app.services.daily_pick_service import calculate_kelly_stake
 
 

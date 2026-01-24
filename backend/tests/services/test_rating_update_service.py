@@ -1,6 +1,5 @@
 """Tests for dynamic team rating update service."""
 
-
 from app.services.rating_update_service import calculate_rating_update
 
 
