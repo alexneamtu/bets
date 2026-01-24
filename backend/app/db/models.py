@@ -266,5 +266,27 @@ class ScrapedMatchCache(Base):
     )
 
 
+class ResearchCache(Base):
+    """
+    Cached research data for matches to reduce API calls.
+    Stores tipster predictions and news summaries.
+    """
+
+    __tablename__ = "research_cache"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    home_team: Mapped[str] = mapped_column(String(150))
+    away_team: Mapped[str] = mapped_column(String(150))
+    sport: Mapped[str] = mapped_column(String(20), default="football")
+    research_data: Mapped[str] = mapped_column(Text)  # JSON serialized MatchResearch
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+    __table_args__ = (
+        UniqueConstraint("home_team", "away_team", "sport", name="uq_research_cache"),
+        Index("idx_research_cache_teams", "home_team", "away_team"),
+        Index("idx_research_cache_fetched", "fetched_at"),
+    )
+
+
 # Alias for backwards compatibility
 Team = Competitor

@@ -24,12 +24,14 @@ from openai import OpenAI
 
 from app.adapters import espn_adapter, reddit_adapter, transfermarkt_adapter
 from app.config import settings
+from app.db.session import get_session
 from app.models.match import MatchResearch, NewsItem, TipsterPrediction
+from app.repositories.research_cache_repository import ResearchCacheRepository
 
 logger = logging.getLogger(__name__)
 
-# Cache research for 30 minutes
-_research_cache: TTLCache[str, MatchResearch] = TTLCache(maxsize=100, ttl=1800)
+# In-memory cache: 500 entries, 6 hour TTL (matches DB cache TTL)
+_research_cache: TTLCache[str, MatchResearch] = TTLCache(maxsize=500, ttl=21600)
 
 # Keywords for categorization
 INJURY_KEYWORDS = [
@@ -686,6 +688,8 @@ async def fetch_match_research(
     - ESPN sports news
     - Transfermarkt (injury data)
 
+    Uses database-backed cache (6 hour TTL) to reduce API calls.
+
     Args:
         match_id: Match identifier
         home_team: Home team name
@@ -696,6 +700,7 @@ async def fetch_match_research(
     Returns:
         MatchResearch with news and tipster predictions
     """
+    # First check in-memory cache (fast path)
     cache_key = f"{match_id}:{home_team}:{away_team}"
 
     if not force_refresh and cache_key in _research_cache:
@@ -711,6 +716,21 @@ async def fetch_match_research(
             fetched_at=cached.fetched_at,
             cached=True,
         )
+
+    # Check database cache (6 hour TTL)
+    if not force_refresh:
+        try:
+            async with get_session() as session:
+                repo = ResearchCacheRepository(session)
+                db_cached = await repo.get_cached_research(home_team, away_team, sport)
+                if db_cached:
+                    # Update match_id and store in memory cache
+                    db_cached.match_id = match_id
+                    _research_cache[cache_key] = db_cached
+                    logger.info(f"Using DB cached research for {home_team} vs {away_team}")
+                    return db_cached
+        except Exception as e:
+            logger.warning(f"Failed to check DB research cache: {e}")
 
     logger.info(f"Fetching research for {home_team} vs {away_team} from multiple sources")
 
@@ -823,7 +843,17 @@ async def fetch_match_research(
         cached=False,
     )
 
+    # Save to in-memory cache
     _research_cache[cache_key] = research
+
+    # Save to database cache for persistence
+    try:
+        async with get_session() as session:
+            repo = ResearchCacheRepository(session)
+            await repo.save_research(research, sport)
+    except Exception as e:
+        logger.warning(f"Failed to save research to DB cache: {e}")
+
     logger.info(
         f"Research aggregated: {len(news_items)} news, {len(tipster_predictions)} predictions"
     )
