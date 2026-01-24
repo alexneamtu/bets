@@ -19,6 +19,56 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
+# Dixon-Coles default rho parameter
+# Typically estimated from historical data, -0.13 is a common empirical value
+DEFAULT_RHO = -0.13
+
+
+def dixon_coles_tau_correction(
+    home_goals: int,
+    away_goals: int,
+    expected_home: float,
+    expected_away: float,
+    rho: float = DEFAULT_RHO,
+) -> float:
+    """
+    Apply Dixon-Coles correction factor for low-scoring games.
+
+    The standard Poisson model assumes independence between home and away goals.
+    Dixon-Coles (1997) introduced a correction factor (tau) for low-scoring games
+    (0-0, 0-1, 1-0, 1-1) where this independence assumption is weakest.
+
+    The correction adjusts for the observed correlation between home and away
+    scoring in low-scoring matches, which tends to be negative (if one team
+    scores few goals, the other is also more likely to score few).
+
+    Args:
+        home_goals: Actual or expected home goals (0 or 1 for correction)
+        away_goals: Actual or expected away goals (0 or 1 for correction)
+        expected_home: Lambda (expected) for home team
+        expected_away: Lambda (expected) for away team
+        rho: Correlation parameter (typically -0.13 to -0.03)
+
+    Returns:
+        Tau correction factor (multiply with Poisson probability)
+    """
+    if home_goals == 0 and away_goals == 0:
+        # 0-0: Both defenses stronger than expected
+        return 1 - expected_home * expected_away * rho
+    elif home_goals == 0 and away_goals == 1:
+        # 0-1: Away attack/home defense interaction
+        return 1 + expected_home * rho
+    elif home_goals == 1 and away_goals == 0:
+        # 1-0: Home attack/away defense interaction
+        return 1 + expected_away * rho
+    elif home_goals == 1 and away_goals == 1:
+        # 1-1: Both score exactly 1
+        return 1 - rho
+    else:
+        # No correction for higher-scoring games
+        return 1.0
+
+
 # Replace static TEAM_STRENGTH with dynamic loading
 _team_ratings_cache = None
 _cache_time = None
@@ -111,12 +161,19 @@ def calculate_expected_goals(home_team: str, away_team: str) -> tuple[float, flo
     return expected_home_goals, expected_away_goals
 
 
-@lru_cache(maxsize=128)
+@lru_cache(maxsize=256)
 def _calculate_poisson_grid(
-    expected_home: float, expected_away: float, max_goals: int
+    expected_home: float,
+    expected_away: float,
+    max_goals: int,
+    apply_dixon_coles: bool = True,
 ) -> Tuple[float, float, float, int, int]:
     """
-    Calculate Poisson probabilities with caching.
+    Calculate Poisson probabilities with caching and optional Dixon-Coles correction.
+
+    The Dixon-Coles correction adjusts probabilities for low-scoring outcomes
+    (0-0, 0-1, 1-0, 1-1) where the independence assumption of Poisson is weakest.
+
     Returns: (home_win_prob, draw_prob, away_win_prob, most_likely_home, most_likely_away)
     """
     # Round to 2 decimals for cache key efficiency
@@ -137,6 +194,13 @@ def _calculate_poisson_grid(
         for away_goals in range(max_goals + 1):
             away_pmf = poisson.pmf(away_goals, expected_away)
             prob_score = home_pmf * away_pmf
+
+            # Apply Dixon-Coles correction for low-scoring outcomes
+            if apply_dixon_coles:
+                tau = dixon_coles_tau_correction(
+                    home_goals, away_goals, expected_home, expected_away
+                )
+                prob_score *= tau
 
             # Accumulate probabilities
             if home_goals > away_goals:
