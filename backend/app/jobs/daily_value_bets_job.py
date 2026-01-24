@@ -17,7 +17,7 @@ import logging
 from datetime import date
 from typing import Any
 
-from app.adapters.news_sentiment_adapter import fetch_match_research
+from app.adapters.news_sentiment_adapter import fetch_match_research, fetch_research_batch, reset_rate_limits
 from app.adapters.sofascore_adapter import fetch_all_matches as fetch_sofascore_matches
 from app.config import settings
 from app.db.session import get_session
@@ -112,48 +112,25 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
 
         # 7. Fetch research ONLY for candidates (70-85%)
         # This reduces API calls from 90+ to ~30 matches
-        update_progress(70, f"Fetching research for {len(candidates)} candidates...")
+        # 7. Fetch research for candidates in PARALLEL (70-85%)
+        update_progress(70, f"Fetching research for {len(candidates)} candidates in parallel...")
         research_data: dict[str, Any] = {}
-        research_count = 0
 
         if candidates:
-            total_candidates = len(candidates)
-            for idx, match in enumerate(candidates):
-                home_team = match.get("home_team", "")
-                away_team = match.get("away_team", "")
-                match_id = match.get("match_id") or (idx + 1)
+            # Use parallel fetch with semaphore (5 concurrent)
+            research_data = await fetch_research_batch(candidates, sport="football", max_concurrent=5)
 
-                if home_team and away_team:
-                    try:
-                        research = await fetch_match_research(
-                            match_id,
-                            home_team,
-                            away_team,
-                        )
-                        match_key = f"{home_team}:{away_team}"
-                        research_data[match_key] = research
-                        research_count += 1
-
-                        if research.tipster_predictions:
-                            logger.info(
-                                f"Research for {home_team} vs {away_team}: "
-                                f"{len(research.tipster_predictions)} tipster predictions, "
-                                f"consensus: {research.consensus}"
-                            )
-                    except Exception as e:
-                        logger.warning(
-                            f"Failed to get research for {home_team} vs {away_team}: {e}"
-                        )
-
-                # Update progress
-                if total_candidates > 0:
-                    research_progress = 70 + int((idx + 1) / total_candidates * 15)
-                    update_progress(
-                        research_progress, f"Fetching research ({idx + 1}/{total_candidates})"
+            # Log summary for matches with predictions
+            for key, research in research_data.items():
+                if research.tipster_predictions:
+                    logger.info(
+                        f"Research for {key.replace(':', ' vs ')}: "
+                        f"{len(research.tipster_predictions)} tipster predictions, "
+                        f"consensus: {research.consensus}"
                     )
 
-        logger.info(f"Fetched research for {research_count} candidates (was {len(matches)} before)")
-        update_progress(85, f"Research fetched for {research_count} candidates")
+        logger.info(f"Fetched research for {len(research_data)} candidates in parallel (was {len(matches)} before)")
+        update_progress(85, f"Research fetched for {len(research_data)} candidates")
 
         # 8. Find football value bets with research integration (85-88%)
         update_progress(87, "Finding football value bets (with research)...")

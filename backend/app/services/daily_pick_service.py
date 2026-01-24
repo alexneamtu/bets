@@ -8,14 +8,21 @@ from app.db.models import DailyPick
 
 def generate_daily_picks(
     value_bets: list[dict[str, Any]],
-    max_legs: int = 3,
+    max_legs: int = 6,
     stake: float = 10.0,
+    min_combined_odds: float = 10.0,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """
     Generate Best Bet and Alternative tickets from value bets.
 
-    Best Bet: Top 3 Accumulator (highest edge)
+    Best Bet: Accumulator targeting minimum combined odds (default 10.0)
     Alternative: 2/5 System (win if any 2 of top 5 hit)
+
+    Args:
+        value_bets: List of value bets sorted by edge
+        max_legs: Maximum legs in accumulator
+        stake: Stake amount per ticket
+        min_combined_odds: Target minimum combined odds for best bet
     """
     if not value_bets:
         return _empty_ticket(stake, "accumulator"), _empty_ticket(stake, "system")
@@ -23,22 +30,28 @@ def generate_daily_picks(
     # Sort by edge percentage descending
     sorted_bets = sorted(value_bets, key=lambda x: x.get("edge_percent", 0), reverse=True)
 
-    # Best Bet: Top N Accumulator by edge
+    # Best Bet: Build accumulator targeting min_combined_odds
     best_bet_selections = []
+    current_odds = 1.0
+
     for bet in sorted_bets[:max_legs]:
-        best_bet_selections.append(
-            {
-                "home_team": bet.get("home_team") or bet.get("player1"),
-                "away_team": bet.get("away_team") or bet.get("player2"),
-                "bet_code": _normalize_bet_code(bet.get("best_bet", "")),
-                "odds": bet.get("odds", 1.0),
-                "edge_percent": bet.get("edge_percent", 0),
-                "match_id": bet.get("match_id"),
-                "kickoff": bet.get("kickoff"),
-                "sport": bet.get("sport"),
-                "key_factors": bet.get("key_factors", []),
-            }
-        )
+        selection = {
+            "home_team": bet.get("home_team") or bet.get("player1"),
+            "away_team": bet.get("away_team") or bet.get("player2"),
+            "bet_code": _normalize_bet_code(bet.get("best_bet", "")),
+            "odds": bet.get("odds", 1.0),
+            "edge_percent": bet.get("edge_percent", 0),
+            "match_id": bet.get("match_id"),
+            "kickoff": bet.get("kickoff"),
+            "sport": bet.get("sport"),
+            "key_factors": bet.get("key_factors", []),
+        }
+        best_bet_selections.append(selection)
+        current_odds *= bet.get("odds", 1.0)
+
+        # Stop adding if we've reached target odds and have at least 3 legs
+        if current_odds >= min_combined_odds and len(best_bet_selections) >= 3:
+            break
 
     best_bet_odds = _calculate_combined_odds(best_bet_selections)
     best_bet_confidence = _calculate_confidence(best_bet_selections, value_bets)

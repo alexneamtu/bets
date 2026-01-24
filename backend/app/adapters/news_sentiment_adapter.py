@@ -22,7 +22,7 @@ import httpx
 from cachetools import TTLCache
 from openai import OpenAI
 
-from app.adapters import espn_adapter, reddit_adapter, transfermarkt_adapter
+from app.adapters import espn_adapter, reddit_adapter, sofascore_predictions_adapter, transfermarkt_adapter
 from app.config import settings
 from app.db.session import get_session
 from app.models.match import MatchResearch, NewsItem, TipsterPrediction
@@ -32,6 +32,40 @@ logger = logging.getLogger(__name__)
 
 # In-memory cache: 500 entries, 6 hour TTL (matches DB cache TTL)
 _research_cache: TTLCache[str, MatchResearch] = TTLCache(maxsize=500, ttl=21600)
+
+# Rate limit tracking - skip sources that return 429
+# Reset when job completes or after 10 minutes
+_rate_limited_sources: dict[str, datetime] = {}
+RATE_LIMIT_COOLDOWN_MINUTES = 10
+
+# Semaphore for parallel research (limit concurrent API calls)
+_research_semaphore: asyncio.Semaphore | None = None
+MAX_CONCURRENT_RESEARCH = 5
+
+
+def _is_rate_limited(source: str) -> bool:
+    """Check if a source is currently rate limited."""
+    if source not in _rate_limited_sources:
+        return False
+    limited_at = _rate_limited_sources[source]
+    elapsed = (datetime.now(timezone.utc) - limited_at).total_seconds() / 60
+    if elapsed > RATE_LIMIT_COOLDOWN_MINUTES:
+        del _rate_limited_sources[source]
+        return False
+    return True
+
+
+def _mark_rate_limited(source: str) -> None:
+    """Mark a source as rate limited."""
+    if source not in _rate_limited_sources:
+        _rate_limited_sources[source] = datetime.now(timezone.utc)
+        logger.warning(f"Marking {source} as rate limited for {RATE_LIMIT_COOLDOWN_MINUTES} minutes")
+
+
+def reset_rate_limits() -> None:
+    """Reset all rate limit tracking (call at job end)."""
+    _rate_limited_sources.clear()
+    logger.info("Reset rate limit tracking")
 
 # Keywords for categorization
 INJURY_KEYWORDS = [
@@ -105,6 +139,10 @@ async def _google_search(query: str) -> list[dict[str, str]]:
 
     Returns list of search result items or empty list on error.
     """
+    # Skip if rate limited
+    if _is_rate_limited("google"):
+        return []
+
     if not settings.google_search_enabled:
         logger.info("Google Search disabled, returning empty results")
         return []
@@ -125,7 +163,7 @@ async def _google_search(query: str) -> list[dict[str, str]]:
             response = await client.get(GOOGLE_SEARCH_URL, params=params)
 
             if response.status_code == 429:
-                logger.error("Google Search rate limit exceeded")
+                _mark_rate_limited("google")
                 return []
 
             response.raise_for_status()
@@ -751,17 +789,21 @@ async def fetch_match_research(
         if settings.google_search_enabled and settings.google_search_api_key
         else None
     )
-    reddit_task = _fetch_reddit_news(home_team, away_team, sport)
+    # Only fetch from sources that aren't rate limited
+    reddit_task = _fetch_reddit_news(home_team, away_team, sport) if not reddit_adapter.is_reddit_rate_limited() else None
     espn_task = _fetch_espn_news(home_team, away_team, sport)
     tm_task = _fetch_transfermarkt_injuries(home_team, away_team) if sport == "football" else None
+    # SofaScore predictions (no rate limits, uses match_id)
+    sofascore_task = sofascore_predictions_adapter.fetch_match_predictions(match_id) if match_id else None
 
     # Execute all fetches in parallel using a list of Any-typed coroutines
     tasks: list[Any] = [
         google_news_task or asyncio.sleep(0),  # Placeholder if disabled
         google_tips_task or asyncio.sleep(0),
-        reddit_task,
+        reddit_task or asyncio.sleep(0),
         espn_task,
         tm_task or asyncio.sleep(0),
+        sofascore_task or asyncio.sleep(0),
     ]
     results: list[Any] = await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -775,7 +817,7 @@ async def fetch_match_research(
         all_predictions.extend(google_tips)
 
     # Process Reddit results
-    if not isinstance(results[2], BaseException):
+    if reddit_task and not isinstance(results[2], BaseException):
         reddit_news, reddit_predictions = results[2]
         all_news_items.extend(reddit_news)
         all_predictions.extend(reddit_predictions)
@@ -789,6 +831,19 @@ async def fetch_match_research(
     if tm_task and not isinstance(results[4], BaseException):
         tm_news = results[4]
         all_news_items.extend(tm_news)
+
+    # Process SofaScore predictions
+    if sofascore_task and not isinstance(results[5], BaseException):
+        sofascore_preds = results[5]
+        for pred in sofascore_preds:
+            all_predictions.append(
+                TipsterPrediction(
+                    source=pred.get("source", "SofaScore"),
+                    prediction=pred.get("prediction", ""),
+                    confidence=pred.get("confidence", "medium"),
+                    reasoning=pred.get("reasoning", ""),
+                )
+            )
 
     # Deduplicate news by headline similarity
     seen_headlines: set[str] = set()
@@ -863,3 +918,61 @@ async def fetch_match_research(
 def clear_research_cache() -> None:
     """Clear the research cache (useful for testing)."""
     _research_cache.clear()
+
+
+async def fetch_research_batch(
+    matches: list[dict[str, Any]],
+    sport: str = "football",
+    max_concurrent: int = MAX_CONCURRENT_RESEARCH,
+) -> dict[str, MatchResearch]:
+    """
+    Fetch research for multiple matches in parallel with rate limiting.
+
+    Args:
+        matches: List of match dicts with match_id, home_team, away_team
+        sport: Sport type
+        max_concurrent: Maximum concurrent research fetches
+
+    Returns:
+        Dict mapping "home_team:away_team" to MatchResearch
+    """
+    global _research_semaphore
+
+    if _research_semaphore is None:
+        _research_semaphore = asyncio.Semaphore(max_concurrent)
+
+    async def fetch_with_semaphore(match: dict[str, Any]) -> tuple[str, MatchResearch | None]:
+        async with _research_semaphore:
+            match_id = match.get("match_id") or match.get("sofascore_id") or 0
+            home_team = match.get("home_team", "")
+            away_team = match.get("away_team", "")
+
+            if not home_team or not away_team:
+                return "", None
+
+            try:
+                research = await fetch_match_research(
+                    match_id, home_team, away_team, sport=sport
+                )
+                return f"{home_team}:{away_team}", research
+            except Exception as e:
+                logger.warning(f"Failed to fetch research for {home_team} vs {away_team}: {e}")
+                return f"{home_team}:{away_team}", None
+
+    # Fetch all in parallel with semaphore limiting concurrency
+    results = await asyncio.gather(
+        *[fetch_with_semaphore(m) for m in matches],
+        return_exceptions=True,
+    )
+
+    # Build result dict
+    research_data: dict[str, MatchResearch] = {}
+    for result in results:
+        if isinstance(result, Exception):
+            continue
+        key, research = result
+        if key and research:
+            research_data[key] = research
+
+    logger.info(f"Fetched research for {len(research_data)}/{len(matches)} matches in parallel")
+    return research_data

@@ -16,18 +16,12 @@ logger = logging.getLogger(__name__)
 # Reddit JSON API endpoints (no auth required)
 REDDIT_BASE_URL = "https://www.reddit.com"
 
-# Sports subreddits to search
+# Sports subreddits to search (reduced to avoid rate limits)
 FOOTBALL_SUBREDDITS = [
+    "soccerbetting",  # Most relevant for predictions
     "soccer",
-    "soccerbetting",
-    "football",
-    "premierleague",
-    "laliga",
-    "seriea",
-    "bundesliga",
 ]
 TENNIS_SUBREDDITS = [
-    "tennis",
     "tennisbetting",
 ]
 
@@ -37,6 +31,43 @@ USER_AGENT = "Mozilla/5.0 (compatible; SportsBetOptimizer/1.0)"
 
 # Cache results for 15 minutes
 _reddit_cache: TTLCache[str, list[dict[str, Any]]] = TTLCache(maxsize=200, ttl=900)
+
+# Rate limit tracking
+_reddit_rate_limited = False
+_reddit_rate_limited_at: datetime | None = None
+REDDIT_RATE_LIMIT_COOLDOWN_MINUTES = 10
+
+
+def is_reddit_rate_limited() -> bool:
+    """Check if Reddit is currently rate limited."""
+    global _reddit_rate_limited, _reddit_rate_limited_at
+    if not _reddit_rate_limited:
+        return False
+    if _reddit_rate_limited_at is None:
+        return False
+    elapsed = (datetime.now(timezone.utc) - _reddit_rate_limited_at).total_seconds() / 60
+    if elapsed > REDDIT_RATE_LIMIT_COOLDOWN_MINUTES:
+        _reddit_rate_limited = False
+        _reddit_rate_limited_at = None
+        logger.info("Reddit rate limit cooldown expired")
+        return False
+    return True
+
+
+def _mark_reddit_rate_limited() -> None:
+    """Mark Reddit as rate limited."""
+    global _reddit_rate_limited, _reddit_rate_limited_at
+    if not _reddit_rate_limited:
+        _reddit_rate_limited = True
+        _reddit_rate_limited_at = datetime.now(timezone.utc)
+        logger.warning(f"Reddit rate limited, skipping for {REDDIT_RATE_LIMIT_COOLDOWN_MINUTES} minutes")
+
+
+def reset_reddit_rate_limit() -> None:
+    """Reset Reddit rate limit tracking."""
+    global _reddit_rate_limited, _reddit_rate_limited_at
+    _reddit_rate_limited = False
+    _reddit_rate_limited_at = None
 
 
 async def _fetch_subreddit_posts(
@@ -55,6 +86,10 @@ async def _fetch_subreddit_posts(
     Returns:
         List of post data dictionaries
     """
+    # Skip if Reddit is rate limited
+    if is_reddit_rate_limited():
+        return []
+
     url = f"{REDDIT_BASE_URL}/r/{subreddit}/search.json"
     params = {
         "q": query,
@@ -73,7 +108,7 @@ async def _fetch_subreddit_posts(
             response = await client.get(url, params=params, headers=headers)
 
             if response.status_code == 429:
-                logger.warning(f"Reddit rate limit hit for r/{subreddit}")
+                _mark_reddit_rate_limited()
                 return []
 
             if response.status_code != 200:
