@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import TicketCard from "../components/TicketCard";
+import PerformanceChart from "../components/PerformanceChart";
 import { fetchTrackRecord } from "../services/api";
 import { formatDateOnly } from "../utils/dateUtils";
 import type { TrackRecordResponse, TrackRecordStats } from "../types";
@@ -106,6 +107,17 @@ function TrackRecordPage() {
 
   const combined = getCombinedStats();
 
+  // Prepare chart data from daily history
+  const chartData = useMemo(() => {
+    if (!trackRecord) return [];
+    return trackRecord.daily_history
+      .map((pick) => ({
+        date: pick.date,
+        pnl: (pick.best_bet.pnl ?? 0) + (pick.alternative.pnl ?? 0),
+      }))
+      .reverse(); // Show oldest first for timeline
+  }, [trackRecord]);
+
   return (
     <div className="container py-4">
       {/* Header */}
@@ -188,6 +200,14 @@ function TrackRecordPage() {
                   </div>
                 </div>
               </div>
+            </section>
+          )}
+
+          {/* Performance Chart */}
+          {chartData.length > 0 && (
+            <section className="mb-5">
+              <h2 className="h4 mb-3">Performance Overview</h2>
+              <PerformanceChart data={chartData} title="Daily P/L (Last 30 Days)" />
             </section>
           )}
 
