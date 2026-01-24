@@ -65,7 +65,7 @@ async def async_retry(
                 delay = delay * (0.75 + random.random() * 0.5)
 
             logger.info(
-                f"Attempt {attempt}/{max_attempts} failed: {e}. " f"Retrying in {delay:.2f}s..."
+                f"Attempt {attempt}/{max_attempts} failed: {e}. Retrying in {delay:.2f}s..."
             )
             await asyncio.sleep(delay)
 
