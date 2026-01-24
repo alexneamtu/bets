@@ -3,14 +3,23 @@
 import json
 from typing import Any
 
+from app.constants import (
+    DEFAULT_TICKET_STAKE_RON,
+    FALLBACK_MAX_ODDS,
+    FALLBACK_MIN_PROBABILITY,
+    MAX_ACCUMULATOR_LEG_ODDS,
+    MAX_ACCUMULATOR_LEGS,
+    MIN_ACCUMULATOR_PROBABILITY,
+    MIN_COMBINED_ODDS_TARGET,
+)
 from app.db.models import DailyPick
 
 
 def generate_daily_picks(
     value_bets: list[dict[str, Any]],
-    max_legs: int = 4,  # Reduced from 6 for better hit rate
-    stake: float = 10.0,
-    min_combined_odds: float = 5.0,  # Reduced from 10 for more realistic targets
+    max_legs: int = MAX_ACCUMULATOR_LEGS,
+    stake: float = DEFAULT_TICKET_STAKE_RON,
+    min_combined_odds: float = MIN_COMBINED_ODDS_TARGET,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """
     Generate Best Bet and Alternative tickets from value bets.
@@ -33,8 +42,8 @@ def generate_daily_picks(
         return _empty_ticket(stake, "accumulator"), _empty_ticket(stake, "system")
 
     # Filter for accumulatable bets: high probability, reasonable odds
-    min_probability = 0.45  # 45% minimum probability
-    max_leg_odds = 2.5  # Cap individual leg odds
+    min_probability = MIN_ACCUMULATOR_PROBABILITY
+    max_leg_odds = MAX_ACCUMULATOR_LEG_ODDS
 
     accumulatable_bets = []
     for bet in value_bets:
@@ -89,12 +98,13 @@ def generate_daily_picks(
         if current_odds >= min_combined_odds and len(best_bet_selections) >= 2:
             break
 
-    # Fallback: if no high-probability bets, use top 2 by edge with prob >= 0.40
+    # Fallback: if no high-probability bets, use top 2 by edge with lower thresholds
     if len(best_bet_selections) < 2:
         fallback_bets = [
             b
             for b in value_bets
-            if b.get("model_probability", 0) >= 0.40 and b.get("odds", 1.0) <= 3.0
+            if b.get("model_probability", 0) >= FALLBACK_MIN_PROBABILITY
+            and b.get("odds", 1.0) <= FALLBACK_MAX_ODDS
         ]
         fallback_bets.sort(key=lambda x: x.get("edge_percent", 0), reverse=True)
 

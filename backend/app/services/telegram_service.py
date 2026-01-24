@@ -9,6 +9,11 @@ from telegram import Bot
 from telegram.error import TelegramError
 
 from app.config import settings
+from app.constants import (
+    MIN_TENNIS_EDGE_PERCENT,
+    RECOMMENDED_TICKET_STAKE_RON,
+    SYSTEM_BET_STAKE_PER_COMBO_RON,
+)
 from app.models.match import TennisValueBetResponse
 from app.services.value_filter_service import ValueBet
 
@@ -37,7 +42,7 @@ def _generate_ticket_recommendation(value_bets: list[ValueBet]) -> str:
         combined_odds *= bet.odds
 
     # Calculate stake and potential win
-    ticket_stake = 20  # Fixed stake for recommended ticket
+    ticket_stake = RECOMMENDED_TICKET_STAKE_RON
     potential_win = ticket_stake * combined_odds
 
     # Build ticket message
@@ -65,7 +70,7 @@ def _generate_ticket_recommendation(value_bets: list[ValueBet]) -> str:
     if len(sorted_bets) >= 5:
         top5 = sorted_bets[:5]
         num_combos = _calculate_combinations(5, 2)
-        system_stake_per_combo = 5
+        system_stake_per_combo = SYSTEM_BET_STAKE_PER_COMBO_RON
         total_system_stake = system_stake_per_combo * num_combos
 
         # Calculate estimated average odds for 2-fold combos
@@ -137,9 +142,13 @@ class TelegramService:
         message = f"<b>🎯 Value Bets ({target_date.strftime('%b %d')})</b>\n"
 
         # Combine football and tennis into unified list
-        # Only include tennis if edge is comparable (>= min football edge or >= 4%)
-        min_edge = min((b.edge_percent for b in value_bets), default=4.0) if value_bets else 4.0
-        min_edge = max(min_edge, 4.0)  # At least 4% edge for tennis
+        # Only include tennis if edge is comparable (>= min football edge or >= MIN_TENNIS_EDGE_PERCENT)
+        min_edge = (
+            min((b.edge_percent for b in value_bets), default=MIN_TENNIS_EDGE_PERCENT)
+            if value_bets
+            else MIN_TENNIS_EDGE_PERCENT
+        )
+        min_edge = max(min_edge, MIN_TENNIS_EDGE_PERCENT)
 
         # Create unified bet list with sport indicator
         unified_bets: list[dict[str, Any]] = []
@@ -369,7 +378,7 @@ class TelegramService:
             for r in top3_results:
                 combined_odds *= r.get("odds", 1)
 
-            ticket_stake = 20
+            ticket_stake = RECOMMENDED_TICKET_STAKE_RON
             if top3_all_won:
                 ticket_profit = ticket_stake * combined_odds - ticket_stake
                 message += "<b>Top 3 Accumulator:</b> ✅ WON!\n"
