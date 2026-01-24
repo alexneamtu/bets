@@ -1,9 +1,13 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import TicketCard from "../components/TicketCard";
 import { fetchTodaysPicks, fetchRecentPicks, markPickAsPlaced } from "../services/api";
 import { formatDateOnly } from "../utils/dateUtils";
+import { usePolling } from "../hooks/usePolling";
 import type { DailyPickResponse, RecentPicksResponse } from "../types";
+
+// Polling interval: 60 seconds
+const POLLING_INTERVAL_MS = 60 * 1000;
 
 function HomePage() {
   const [todaysPicks, setTodaysPicks] = useState<DailyPickResponse | null>(null);
@@ -31,9 +35,15 @@ function HomePage() {
     }
   }, []);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  // Live polling for data updates
+  const { isPolling, lastFetched, refresh, timeUntilNextPoll } = usePolling(
+    loadData,
+    {
+      interval: POLLING_INTERVAL_MS,
+      enabled: true,
+      pauseWhenHidden: true,
+    }
+  );
 
   const getWeeklyPnlClass = () => {
     if (!recentPicks) return "";
@@ -85,13 +95,13 @@ function HomePage() {
         <p className="lead text-muted">
           AI-powered daily betting recommendations with automatic tracking
         </p>
-        <div className="d-flex gap-2">
+        <div className="d-flex gap-2 align-items-center">
           <button
             className="btn btn-outline-secondary"
-            onClick={loadData}
-            disabled={loading}
+            onClick={refresh}
+            disabled={loading || isPolling}
           >
-            {loading ? (
+            {loading || isPolling ? (
               <>
                 <span className="spinner-border spinner-border-sm me-2" />
                 Loading...
@@ -106,6 +116,12 @@ function HomePage() {
           <Link to="/matches" className="btn btn-outline-secondary">
             Browse Matches
           </Link>
+          {lastFetched && (
+            <small className="text-muted ms-2">
+              Updated {lastFetched.toLocaleTimeString()}
+              {timeUntilNextPoll > 0 && ` (next in ${timeUntilNextPoll}s)`}
+            </small>
+          )}
         </div>
       </header>
 
