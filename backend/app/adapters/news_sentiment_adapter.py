@@ -22,7 +22,12 @@ import httpx
 from cachetools import TTLCache
 from openai import OpenAI
 
-from app.adapters import espn_adapter, reddit_adapter, sofascore_predictions_adapter, transfermarkt_adapter
+from app.adapters import (
+    espn_adapter,
+    reddit_adapter,
+    sofascore_predictions_adapter,
+    transfermarkt_adapter,
+)
 from app.config import settings
 from app.db.session import get_session
 from app.models.match import MatchResearch, NewsItem, TipsterPrediction
@@ -59,13 +64,16 @@ def _mark_rate_limited(source: str) -> None:
     """Mark a source as rate limited."""
     if source not in _rate_limited_sources:
         _rate_limited_sources[source] = datetime.now(timezone.utc)
-        logger.warning(f"Marking {source} as rate limited for {RATE_LIMIT_COOLDOWN_MINUTES} minutes")
+        logger.warning(
+            f"Marking {source} as rate limited for {RATE_LIMIT_COOLDOWN_MINUTES} minutes"
+        )
 
 
 def reset_rate_limits() -> None:
     """Reset all rate limit tracking (call at job end)."""
     _rate_limited_sources.clear()
     logger.info("Reset rate limit tracking")
+
 
 # Keywords for categorization
 INJURY_KEYWORDS = [
@@ -790,11 +798,17 @@ async def fetch_match_research(
         else None
     )
     # Only fetch from sources that aren't rate limited
-    reddit_task = _fetch_reddit_news(home_team, away_team, sport) if not reddit_adapter.is_reddit_rate_limited() else None
+    reddit_task = (
+        _fetch_reddit_news(home_team, away_team, sport)
+        if not reddit_adapter.is_reddit_rate_limited()
+        else None
+    )
     espn_task = _fetch_espn_news(home_team, away_team, sport)
     tm_task = _fetch_transfermarkt_injuries(home_team, away_team) if sport == "football" else None
     # SofaScore predictions (no rate limits, uses match_id)
-    sofascore_task = sofascore_predictions_adapter.fetch_match_predictions(match_id) if match_id else None
+    sofascore_task = (
+        sofascore_predictions_adapter.fetch_match_predictions(match_id) if match_id else None
+    )
 
     # Execute all fetches in parallel using a list of Any-typed coroutines
     tasks: list[Any] = [
@@ -951,9 +965,7 @@ async def fetch_research_batch(
                 return "", None
 
             try:
-                research = await fetch_match_research(
-                    match_id, home_team, away_team, sport=sport
-                )
+                research = await fetch_match_research(match_id, home_team, away_team, sport=sport)
                 return f"{home_team}:{away_team}", research
             except Exception as e:
                 logger.warning(f"Failed to fetch research for {home_team} vs {away_team}: {e}")
@@ -968,11 +980,12 @@ async def fetch_research_batch(
     # Build result dict
     research_data: dict[str, MatchResearch] = {}
     for result in results:
-        if isinstance(result, Exception):
+        if isinstance(result, BaseException):
             continue
-        key, research = result
-        if key and research:
-            research_data[key] = research
+        if isinstance(result, tuple) and len(result) == 2:
+            key, research = result
+            if key and research:
+                research_data[key] = research
 
     logger.info(f"Fetched research for {len(research_data)}/{len(matches)} matches in parallel")
     return research_data

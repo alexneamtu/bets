@@ -60,7 +60,9 @@ def _mark_reddit_rate_limited() -> None:
     if not _reddit_rate_limited:
         _reddit_rate_limited = True
         _reddit_rate_limited_at = datetime.now(timezone.utc)
-        logger.warning(f"Reddit rate limited, skipping for {REDDIT_RATE_LIMIT_COOLDOWN_MINUTES} minutes")
+        logger.warning(
+            f"Reddit rate limited, skipping for {REDDIT_RATE_LIMIT_COOLDOWN_MINUTES} minutes"
+        )
 
 
 def reset_reddit_rate_limit() -> None:

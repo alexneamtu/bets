@@ -95,26 +95,32 @@ async def fetch_match_predictions(event_id: int) -> list[dict[str, Any]]:
 
     # Only add prediction if there's a clear favorite (>40%)
     if home_pct >= 40:
-        predictions.append({
-            "source": "SofaScore Community",
-            "prediction": "Home Win",
-            "confidence": "high" if home_pct >= 60 else "medium",
-            "reasoning": f"{home_pct}% of {votes['total_votes']} fans predict home win",
-        })
+        predictions.append(
+            {
+                "source": "SofaScore Community",
+                "prediction": "Home Win",
+                "confidence": "high" if home_pct >= 60 else "medium",
+                "reasoning": f"{home_pct}% of {votes['total_votes']} fans predict home win",
+            }
+        )
     elif away_pct >= 40:
-        predictions.append({
-            "source": "SofaScore Community",
-            "prediction": "Away Win",
-            "confidence": "high" if away_pct >= 60 else "medium",
-            "reasoning": f"{away_pct}% of {votes['total_votes']} fans predict away win",
-        })
+        predictions.append(
+            {
+                "source": "SofaScore Community",
+                "prediction": "Away Win",
+                "confidence": "high" if away_pct >= 60 else "medium",
+                "reasoning": f"{away_pct}% of {votes['total_votes']} fans predict away win",
+            }
+        )
     elif draw_pct >= 35:
-        predictions.append({
-            "source": "SofaScore Community",
-            "prediction": "Draw",
-            "confidence": "medium",
-            "reasoning": f"{draw_pct}% of {votes['total_votes']} fans predict draw",
-        })
+        predictions.append(
+            {
+                "source": "SofaScore Community",
+                "prediction": "Draw",
+                "confidence": "medium",
+                "reasoning": f"{draw_pct}% of {votes['total_votes']} fans predict draw",
+            }
+        )
 
     return predictions
 

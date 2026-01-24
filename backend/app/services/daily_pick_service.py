@@ -33,8 +33,8 @@ def generate_daily_picks(
         return _empty_ticket(stake, "accumulator"), _empty_ticket(stake, "system")
 
     # Filter for accumulatable bets: high probability, reasonable odds
-    MIN_PROBABILITY = 0.45  # 45% minimum probability
-    MAX_LEG_ODDS = 2.5  # Cap individual leg odds
+    min_probability = 0.45  # 45% minimum probability
+    max_leg_odds = 2.5  # Cap individual leg odds
 
     accumulatable_bets = []
     for bet in value_bets:
@@ -43,7 +43,7 @@ def generate_daily_picks(
         consensus = bet.get("tipster_consensus")
 
         # Skip low probability or high odds bets
-        if prob < MIN_PROBABILITY or odds > MAX_LEG_ODDS:
+        if prob < min_probability or odds > max_leg_odds:
             continue
 
         # Skip bets where tipsters strongly disagree
@@ -92,7 +92,8 @@ def generate_daily_picks(
     # Fallback: if no high-probability bets, use top 2 by edge with prob >= 0.40
     if len(best_bet_selections) < 2:
         fallback_bets = [
-            b for b in value_bets
+            b
+            for b in value_bets
             if b.get("model_probability", 0) >= 0.40 and b.get("odds", 1.0) <= 3.0
         ]
         fallback_bets.sort(key=lambda x: x.get("edge_percent", 0), reverse=True)

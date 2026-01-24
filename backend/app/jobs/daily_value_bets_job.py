@@ -17,7 +17,9 @@ import logging
 from datetime import date
 from typing import Any
 
-from app.adapters.news_sentiment_adapter import fetch_match_research, fetch_research_batch, reset_rate_limits
+from app.adapters.news_sentiment_adapter import (
+    fetch_research_batch,
+)
 from app.adapters.sofascore_adapter import fetch_all_matches as fetch_sofascore_matches
 from app.config import settings
 from app.db.session import get_session
@@ -118,7 +120,9 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
 
         if candidates:
             # Use parallel fetch with semaphore (5 concurrent)
-            research_data = await fetch_research_batch(candidates, sport="football", max_concurrent=5)
+            research_data = await fetch_research_batch(
+                candidates, sport="football", max_concurrent=5
+            )
 
             # Log summary for matches with predictions
             for key, research in research_data.items():
@@ -129,7 +133,9 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
                         f"consensus: {research.consensus}"
                     )
 
-        logger.info(f"Fetched research for {len(research_data)} candidates in parallel (was {len(matches)} before)")
+        logger.info(
+            f"Fetched research for {len(research_data)} candidates in parallel (was {len(matches)} before)"
+        )
         update_progress(85, f"Research fetched for {len(research_data)} candidates")
 
         # 8. Find football value bets with research integration (85-88%)

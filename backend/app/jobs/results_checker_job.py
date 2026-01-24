@@ -638,7 +638,7 @@ async def _fetch_tennis_result_for_date(
                         p1_sets, p2_sets = p2_sets, p1_sets
 
                     logger.info(
-                        f"Found tennis match: {p1_name} vs {p2_name} " f"- {p1_sets}-{p2_sets} sets"
+                        f"Found tennis match: {p1_name} vs {p2_name} - {p1_sets}-{p2_sets} sets"
                     )
 
                     return {
