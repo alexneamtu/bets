@@ -13,9 +13,11 @@ Includes fallback chain:
 import asyncio
 import logging
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
 import httpx
+
+from app.utils.retry import RetryExhaustedError, async_retry
 
 logger = logging.getLogger(__name__)
 
@@ -65,33 +67,43 @@ async def _rate_limited_request(
     url: str,
     params: Optional[dict[str, Any]] = None,
 ) -> Optional[dict[str, Any]]:
-    """Make a rate-limited request to SofaScore API."""
+    """Make a rate-limited request to SofaScore API with retry."""
     global _last_request_time
 
-    async with _request_lock:
-        # Enforce rate limiting
-        if _last_request_time:
-            elapsed = (datetime.now(timezone.utc) - _last_request_time).total_seconds()
-            if elapsed < MIN_REQUEST_INTERVAL:
-                await asyncio.sleep(MIN_REQUEST_INTERVAL - elapsed)
+    async def _do_request() -> dict[str, Any]:
+        global _last_request_time
 
-        try:
+        async with _request_lock:
+            if _last_request_time:
+                elapsed = (datetime.now(timezone.utc) - _last_request_time).total_seconds()
+                if elapsed < MIN_REQUEST_INTERVAL:
+                    await asyncio.sleep(MIN_REQUEST_INTERVAL - elapsed)
+
             response = await client.get(url, params=params)
             _last_request_time = datetime.now(timezone.utc)
 
             if response.status_code == 200:
-                data: dict[str, Any] = response.json()
-                return data
+                result: dict[str, Any] = response.json()
+                return result
             elif response.status_code == 429:
-                logger.warning("SofaScore rate limit hit, waiting 5 seconds")
-                await asyncio.sleep(5)
-                return None
+                raise Exception("Rate limited")
             else:
-                logger.debug(f"SofaScore returned {response.status_code} for {url}")
-                return None
-        except Exception as e:
-            logger.error(f"SofaScore request failed: {e}")
-            return None
+                raise Exception(f"HTTP {response.status_code}")
+
+    try:
+        result = await async_retry(
+            _do_request,
+            max_attempts=3,
+            base_delay=2.0,
+            max_delay=30.0,
+        )
+        return cast(dict[str, Any], result)
+    except RetryExhaustedError:
+        logger.warning(f"Request failed after retries: {url}")
+        return None
+    except Exception as e:
+        logger.error(f"Request error: {e}")
+        return None
 
 
 def _normalize_team_name(name: str) -> str:
