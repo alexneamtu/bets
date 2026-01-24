@@ -7,12 +7,67 @@ from app.constants import (
     DEFAULT_TICKET_STAKE_RON,
     FALLBACK_MAX_ODDS,
     FALLBACK_MIN_PROBABILITY,
+    KELLY_FRACTION,
     MAX_ACCUMULATOR_LEG_ODDS,
     MAX_ACCUMULATOR_LEGS,
+    MAX_STAKE_PERCENT,
     MIN_ACCUMULATOR_PROBABILITY,
     MIN_COMBINED_ODDS_TARGET,
 )
 from app.db.models import DailyPick
+
+
+def calculate_kelly_stake(
+    probability: float,
+    odds: float,
+    bankroll: float,
+    kelly_fraction: float = KELLY_FRACTION,
+    max_stake_percent: float = MAX_STAKE_PERCENT,
+) -> float:
+    """
+    Calculate optimal stake using Kelly Criterion.
+
+    Kelly formula: f* = (bp - q) / b
+    where:
+        b = odds - 1 (net odds)
+        p = probability of winning
+        q = 1 - p (probability of losing)
+
+    Args:
+        probability: Model's estimated probability of winning
+        odds: Decimal odds offered
+        bankroll: Current bankroll
+        kelly_fraction: Fraction of Kelly to use (0.25 = quarter Kelly)
+        max_stake_percent: Maximum stake as percentage of bankroll
+
+    Returns:
+        Recommended stake amount (rounded to 2 decimals)
+    """
+    # Validate inputs
+    if probability <= 0 or probability >= 1 or odds <= 1:
+        return 0.0
+
+    b = odds - 1  # Net odds (profit per unit staked)
+    p = probability
+    q = 1 - p
+
+    # Kelly fraction: f* = (bp - q) / b
+    kelly_f = (b * p - q) / b
+
+    # If negative EV (kelly_f <= 0), don't bet
+    if kelly_f <= 0:
+        return 0.0
+
+    # Apply fractional Kelly
+    stake_fraction = kelly_f * kelly_fraction
+
+    # Apply maximum stake cap
+    stake_fraction = min(stake_fraction, max_stake_percent)
+
+    # Calculate actual stake
+    stake = bankroll * stake_fraction
+
+    return round(stake, 2)
 
 
 def generate_daily_picks(
