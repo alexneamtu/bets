@@ -31,7 +31,7 @@ from app.services.scheduler_service import get_scheduler
 from app.services.team_ratings_service import update_team_ratings_from_history
 from app.services.telegram_service import get_telegram_service
 from app.services.tennis_value_service import find_tennis_value_bets
-from app.services.value_filter_service import find_value_bets
+from app.services.value_filter_service import find_value_bets, find_value_candidates
 
 logger = logging.getLogger(__name__)
 
@@ -105,18 +105,22 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
         teams_updated = await update_team_ratings_from_history()
         logger.info(f"Updated ratings for {teams_updated} teams from historical data")
 
-        # 6. Fetch research for ALL matches BEFORE bet selection (65-80%)
-        # This allows research to INFLUENCE bet selection, not just display
-        update_progress(68, "Fetching match research (influences bet selection)...")
+        # 6. Find value candidates FIRST (fast, no API calls) (65-70%)
+        update_progress(68, "Finding value bet candidates...")
+        candidates = find_value_candidates(matches, min_edge=0.05, max_candidates=30)
+        logger.info(f"Found {len(candidates)} value bet candidates from {len(matches)} matches")
+
+        # 7. Fetch research ONLY for candidates (70-85%)
+        # This reduces API calls from 90+ to ~30 matches
+        update_progress(70, f"Fetching research for {len(candidates)} candidates...")
         research_data: dict[str, Any] = {}
         research_count = 0
 
-        if matches:
-            total_matches = len(matches)
-            for idx, match in enumerate(matches):
+        if candidates:
+            total_candidates = len(candidates)
+            for idx, match in enumerate(candidates):
                 home_team = match.get("home_team", "")
                 away_team = match.get("away_team", "")
-                # Use match_id if present and not None, otherwise use index + 1
                 match_id = match.get("match_id") or (idx + 1)
 
                 if home_team and away_team:
@@ -130,7 +134,6 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
                         research_data[match_key] = research
                         research_count += 1
 
-                        # Log if research has useful data
                         if research.tipster_predictions:
                             logger.info(
                                 f"Research for {home_team} vs {away_team}: "
@@ -143,22 +146,23 @@ async def run_daily_value_bets_job_with_progress(job_id: str | None) -> dict[str
                         )
 
                 # Update progress
-                if total_matches > 0:
-                    research_progress = 68 + int((idx + 1) / total_matches * 12)
+                if total_candidates > 0:
+                    research_progress = 70 + int((idx + 1) / total_candidates * 15)
                     update_progress(
-                        research_progress, f"Fetching research ({idx + 1}/{total_matches})"
+                        research_progress, f"Fetching research ({idx + 1}/{total_candidates})"
                     )
 
-        logger.info(f"Fetched research for {research_count} matches")
-        update_progress(80, f"Research fetched for {research_count} matches")
+        logger.info(f"Fetched research for {research_count} candidates (was {len(matches)} before)")
+        update_progress(85, f"Research fetched for {research_count} candidates")
 
-        # 7. Find football value bets with research integration (80-85%)
-        update_progress(82, "Finding football value bets (with research)...")
-        value_bets = find_value_bets(matches, research_data=research_data) if matches else []
+        # 8. Find football value bets with research integration (85-88%)
+        update_progress(87, "Finding football value bets (with research)...")
+        # Use candidates (which have research) for final selection
+        value_bets = find_value_bets(candidates, research_data=research_data) if candidates else []
         logger.info(f"Found {len(value_bets)} football value bets (research-adjusted)")
 
-        # 8. Find tennis value bets
-        update_progress(85, "Finding tennis value bets...")
+        # 9. Find tennis value bets
+        update_progress(88, "Finding tennis value bets...")
         tennis_value_bets = find_tennis_value_bets(tennis_matches) if tennis_matches else []
         logger.info(f"Found {len(tennis_value_bets)} tennis value bets")
 

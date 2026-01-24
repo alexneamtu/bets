@@ -384,6 +384,66 @@ def find_value_bets(
     return top_bets
 
 
+def find_value_candidates(
+    matches: list[dict[str, Any]],
+    min_edge: float = 0.05,  # Lower threshold for candidates
+    max_candidates: int = 30,
+) -> list[dict[str, Any]]:
+    """
+    Quick pass to find matches that could be value bets.
+
+    This is a fast filter to identify candidates before expensive
+    research fetching. Uses a lower edge threshold than final selection.
+
+    Args:
+        matches: List of match dicts with odds
+        min_edge: Minimum edge threshold for candidates (default 5%)
+        max_candidates: Maximum number of candidates to return
+
+    Returns:
+        List of match dicts that are potential value bets
+    """
+    candidates = []
+
+    for match in matches:
+        home_team = match.get("home_team", "")
+        away_team = match.get("away_team", "")
+        home_odds = match.get("home_win_odds", 0)
+        draw_odds = match.get("draw_odds", 0)
+        away_odds = match.get("away_win_odds", 0)
+
+        if not all([home_team, away_team, home_odds, draw_odds, away_odds]):
+            continue
+
+        try:
+            prediction = predict_match_dixon_coles(home_team, away_team)
+
+            if "error" in prediction:
+                continue
+
+            probs = prediction.get("probabilities", {})
+            home_prob = probs.get("home_win", 0)
+            draw_prob = probs.get("draw", 0)
+            away_prob = probs.get("away_win", 0)
+
+            # Calculate best edge
+            home_edge = calculate_edge(home_prob, calculate_implied_probability(home_odds))
+            draw_edge = calculate_edge(draw_prob, calculate_implied_probability(draw_odds))
+            away_edge = calculate_edge(away_prob, calculate_implied_probability(away_odds))
+
+            best_edge = max(home_edge, draw_edge, away_edge)
+
+            if best_edge >= min_edge:
+                candidates.append({**match, "_edge": best_edge})
+
+        except Exception:
+            continue
+
+    # Sort by edge and return top candidates
+    candidates.sort(key=lambda x: x.get("_edge", 0), reverse=True)
+    return candidates[:max_candidates]
+
+
 def calculate_potential_win(stake: float, odds: float) -> float:
     """Calculate potential win from stake and odds."""
     return round(stake * odds, 2)
