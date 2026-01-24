@@ -13,6 +13,8 @@ from app.constants import (
     MAX_STAKE_PERCENT,
     MIN_ACCUMULATOR_PROBABILITY,
     MIN_COMBINED_ODDS_TARGET,
+    MIN_LEG_ODDS,
+    MIN_TICKET_COMBINED_ODDS,
 )
 from app.db.models import DailyPick
 
@@ -96,6 +98,13 @@ def generate_daily_picks(
     if not value_bets:
         return _empty_ticket(stake, "accumulator"), _empty_ticket(stake, "system")
 
+    # Pre-filter: remove bets with odds below minimum threshold (heavy favorites)
+    # These don't add meaningful value even with positive edge
+    value_bets = [b for b in value_bets if b.get("odds", 1.0) >= MIN_LEG_ODDS]
+
+    if not value_bets:
+        return _empty_ticket(stake, "accumulator"), _empty_ticket(stake, "system")
+
     # Filter for accumulatable bets: high probability, reasonable odds
     min_probability = MIN_ACCUMULATOR_PROBABILITY
     max_leg_odds = MAX_ACCUMULATOR_LEG_ODDS
@@ -114,11 +123,16 @@ def generate_daily_picks(
         if consensus == "disagrees":
             continue
 
-        # Calculate balanced score: weight probability more than edge
-        # Probability is most important for accumulator success
+        # Calculate balanced score with absolute value weighting
+        # Probability is important for accumulator success
+        # Edge shows model confidence
+        # Absolute value (edge * odds) shows real profit potential
         edge = bet.get("edge_percent", 0)
-        # Score = 60% probability + 40% edge (normalized)
-        balanced_score = (prob * 100 * 0.6) + (edge * 0.4)
+        absolute_value = (edge / 100) * odds  # e.g., 5% edge @ 2.0 odds = 0.10
+
+        # Score = 40% probability + 30% edge + 30% absolute value
+        # This penalizes heavy favorites where even good edge has little value
+        balanced_score = (prob * 100 * 0.4) + (edge * 0.3) + (absolute_value * 100 * 0.3)
 
         # Bonus for tipster agreement
         if consensus == "agrees":
@@ -180,6 +194,36 @@ def generate_daily_picks(
                 best_bet_selections.append(selection)
                 if len(best_bet_selections) >= 2:
                     break
+
+    # Ensure minimum combined odds threshold
+    # If combined odds are too low, try adding more legs
+    current_combined = _calculate_combined_odds(best_bet_selections)
+    if current_combined < MIN_TICKET_COMBINED_ODDS and len(best_bet_selections) < max_legs:
+        # Get remaining bets not already in selections
+        selected_match_ids = {s.get("match_id") for s in best_bet_selections}
+        remaining_bets = [
+            b for b in accumulatable_bets if b.get("match_id") not in selected_match_ids
+        ]
+
+        for bet in remaining_bets:
+            if len(best_bet_selections) >= max_legs:
+                break
+            selection = {
+                "home_team": bet.get("home_team") or bet.get("player1"),
+                "away_team": bet.get("away_team") or bet.get("player2"),
+                "bet_code": _normalize_bet_code(bet.get("best_bet", "")),
+                "odds": bet.get("odds", 1.0),
+                "edge_percent": bet.get("edge_percent", 0),
+                "match_id": bet.get("match_id"),
+                "kickoff": bet.get("kickoff"),
+                "sport": bet.get("sport"),
+                "key_factors": bet.get("key_factors", []),
+                "model_probability": bet.get("model_probability", 0.5),
+            }
+            best_bet_selections.append(selection)
+            current_combined = _calculate_combined_odds(best_bet_selections)
+            if current_combined >= MIN_TICKET_COMBINED_ODDS:
+                break
 
     best_bet_odds = _calculate_combined_odds(best_bet_selections)
     best_bet_confidence = _calculate_confidence(best_bet_selections, value_bets)
@@ -245,12 +289,12 @@ def generate_daily_picks(
             "confidence": round(alt_confidence, 2),
         }
     else:
-        # Fallback: Top 2 by probability if not enough bets for system
+        # Fallback: Top bets by probability if not enough bets for system
         by_probability = sorted(
             value_bets, key=lambda x: x.get("model_probability", 0), reverse=True
         )
         alt_selections = []
-        for bet in by_probability[:2]:
+        for bet in by_probability:
             alt_selections.append(
                 {
                     "home_team": bet.get("home_team") or bet.get("player1"),
@@ -265,13 +309,18 @@ def generate_daily_picks(
                     "model_probability": bet.get("model_probability", 0.5),
                 }
             )
+            # Stop when we have enough odds or max legs
+            current_alt_odds = _calculate_combined_odds(alt_selections)
+            if current_alt_odds >= MIN_TICKET_COMBINED_ODDS or len(alt_selections) >= 4:
+                break
 
         alt_odds = _calculate_combined_odds(alt_selections)
         alt_confidence = _calculate_confidence(alt_selections, value_bets)
 
+        description = "Safe Double" if len(alt_selections) == 2 else f"{len(alt_selections)}-Fold"
         alternative = {
             "ticket_type": "accumulator",
-            "description": "Safe Double",
+            "description": description,
             "selections": alt_selections,
             "combined_odds": round(alt_odds, 2),
             "stake": stake,

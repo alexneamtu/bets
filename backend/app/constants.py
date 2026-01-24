@@ -19,10 +19,14 @@ SYSTEM_BET_STAKE_PER_COMBO_RON = 5.0
 # Algorithm thresholds for accumulator selection
 MIN_ACCUMULATOR_PROBABILITY = 0.45  # Minimum probability for accumulatable bets
 MAX_ACCUMULATOR_LEG_ODDS = 2.5  # Maximum odds for individual legs
-MIN_COMBINED_ODDS_TARGET = 5.0  # Target minimum combined odds
+MIN_COMBINED_ODDS_TARGET = 5.0  # Target minimum combined odds (for football)
 MAX_ACCUMULATOR_LEGS = 4  # Maximum legs in accumulator
 FALLBACK_MIN_PROBABILITY = 0.40  # Lower threshold for fallback selection
 FALLBACK_MAX_ODDS = 3.0  # Higher odds allowed for fallback
+
+# Value-based filtering (reject heavy favorites with low value)
+MIN_LEG_ODDS = 1.40  # Minimum odds per leg - reject heavy favorites
+MIN_TICKET_COMBINED_ODDS = 2.0  # Minimum combined odds for any ticket
 
 # Kelly Criterion constants
 KELLY_FRACTION = 0.25  # Use quarter-Kelly for safety
