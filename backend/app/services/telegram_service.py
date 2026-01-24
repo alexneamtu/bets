@@ -243,17 +243,21 @@ class TelegramService:
                 away = sel.get("away_team", "")
                 bet_code = sel.get("bet_code", "")
                 odds = sel.get("odds", 1.0)
-                edge = sel.get("edge_percent", 0)
+                prob = sel.get("model_probability", 0.5)
 
                 message += f"  {home} vs {away}\n"
-                message += f"  ➤ <b>{bet_code}</b> @ {odds:.2f} (edge: {edge:.0f}%)\n"
+                message += f"  ➤ <b>{bet_code}</b> @ {odds:.2f} ({prob:.0%} prob)\n"
 
             combined = best_bet.get("combined_odds", 1.0)
             stake = best_bet.get("stake", 10.0)
             potential = best_bet.get("potential_win", stake * combined)
+            combined_prob = best_bet.get("combined_probability", 0)
+            ev = best_bet.get("expected_value", 0)
 
             message += "─" * 25 + "\n"
-            message += f"<b>Combined:</b> {combined:.2f}\n"
+            message += f"<b>Combined:</b> {combined:.2f} (EV: {ev:.2f})\n"
+            if combined_prob > 0:
+                message += f"<b>Combined Prob:</b> {combined_prob:.1%}\n"
             message += f"<b>Stake:</b> {stake:.0f} RON → <b>Win: {potential:.0f} RON</b>\n"
         else:
             message += "<b>🏆 BEST BET</b>\n"
@@ -274,10 +278,10 @@ class TelegramService:
                 away = sel.get("away_team", "")
                 bet_code = sel.get("bet_code", "")
                 odds = sel.get("odds", 1.0)
-                edge = sel.get("edge_percent", 0)
+                prob = sel.get("model_probability", 0.5)
 
                 message += f"  {home} vs {away}\n"
-                message += f"  ➤ <b>{bet_code}</b> @ {odds:.2f} (edge: {edge:.0f}%)\n"
+                message += f"  ➤ <b>{bet_code}</b> @ {odds:.2f} ({prob:.0%} prob)\n"
 
             combined = alternative.get("combined_odds", 1.0)
             stake = alternative.get("stake", 10.0)
