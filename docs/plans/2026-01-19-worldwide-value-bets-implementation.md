@@ -127,8 +127,8 @@ DAILY_BUDGET_RON=50.0
 **Step 5: Update .env with real values**
 
 ```
-TELEGRAM_BOT_TOKEN=REDACTED_TOKEN
-TELEGRAM_CHAT_ID=REDACTED_CHAT_ID
+TELEGRAM_BOT_TOKEN=your-telegram-bot-token
+TELEGRAM_CHAT_ID=your-telegram-chat-id
 ```
 
 **Step 6: Verify config loads**
