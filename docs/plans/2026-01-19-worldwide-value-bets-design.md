@@ -128,8 +128,8 @@ class Match(BaseModel):
 ## Telegram Integration
 
 ### Bot Setup
-- Token: `REDACTED_TOKEN`
-- Chat ID: `REDACTED_CHAT_ID`
+- Token: `your-telegram-bot-token`
+- Chat ID: `your-telegram-chat-id`
 
 ### Message Formats
 
