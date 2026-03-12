@@ -48,7 +48,7 @@ python-json-logger==4.0.0
 
 # Linting
 ruff==0.14.13
-black==26.1.0
+black==26.3.1
 
 # Database
 alembic==1.18.1
