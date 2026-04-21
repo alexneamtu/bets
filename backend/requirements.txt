@@ -33,7 +33,7 @@ types-pytz
 
 
 # Configuration
-python-dotenv==1.2.1
+python-dotenv==1.2.2
 pydantic-settings==2.12.0
 
 # Security
